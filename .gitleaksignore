@@ -1,5 +1,5 @@
 # The published RFC 6238 example key, used to test two-step codes. Not a secret.
-ebfae0eecc2b28efe8cfe1d4af87c9711d65f22d:tests/unit/core.test.ts:generic-api-key:16
+c7f02c47d981a63f4165ab03349129f9e2ea5490:tests/unit/core.test.ts:generic-api-key:16
 # An invented analytics token in a test. Not a secret.
-86c8881c10afc0f49cee31bab793c6f79453890e:tests/unit/release.test.ts:generic-api-key:11
-3f8b8768a534609705d6e1114691dcfefe8422bc:tests/unit/release.test.ts:generic-api-key:11
+45b30227036b307812c539b6c24a65c716dc80f0:tests/unit/release.test.ts:generic-api-key:11
+d14f12dc17411fa6aa78c1531bffb5ae561ceec6:tests/unit/release.test.ts:generic-api-key:11
