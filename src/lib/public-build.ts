@@ -123,10 +123,12 @@ export async function inspectBuild({ dir, owner, site, secrets, received, contac
     for (const r of (await owner.query<Record<string, unknown>>(`SELECT * FROM internal."${t}"`)).rows) hidden.push({ table: t, label: "", texts: Object.values(r).filter((v): v is string => typeof v === "string") });
   }
 
+  // Only for comparing words. The result is never shown or saved.
+  const textBetweenTags = (s: string) => s.split(/<[^>]*>/).join("");
   const allText = documents.map((d) => ({
     name: d.name,
     // Once as written, for data inside scripts, and once without tags, which would otherwise split sentences.
-    squashed: `${squash(d.text)} ${/\.(html|xml|svg)$/.test(d.name) ? squash(d.text.replace(/<[^>]*>/g, "")) : ""}`,
+    squashed: `${squash(d.text)} ${/\.(html|xml|svg)$/.test(d.name) ? squash(textBetweenTags(d.text)) : ""}`,
   }));
   const holds = (needle: string) => allText.find((d) => d.squashed.includes(needle))?.name;
   // The source code is public, so a phrase or link that also stands there is not a secret.

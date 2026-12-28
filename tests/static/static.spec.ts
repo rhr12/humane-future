@@ -43,6 +43,7 @@ for (const [path, name, value] of [["/accountability", "response", "NO_RESPONSE_
     await expect(count(page)).toHaveText(/^\d+ /);
     const all = await rows(page).count();
     await page.goto(`${path}?${name}=${value}`);
+    await expect(page.locator("html[data-filtering]")).toHaveCount(0); // rows stay hidden until they are filtered
     await expect.poll(() => rows(page).count()).toBeLessThan(all);
     expect(await rows(page).count()).toBeGreaterThan(0);
     await expect(count(page)).toHaveText(new RegExp(`^${await rows(page).count()} `));

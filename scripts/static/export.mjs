@@ -38,7 +38,7 @@ const decode = (s) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(
 /** Only these exact inline scripts may run on this page. The web host adds the other rules by header. */
 function withPolicy(html) {
   const hashes = new Set();
-  for (const m of html.matchAll(/<script\b([^>]*)>([^]*?)<\/script>/g)) {
+  for (const m of html.matchAll(/<script\b([^>]*)>([^]*?)<\/script\b[^>]*>/gi)) {
     if (/\ssrc=/.test(m[1]) || /application\/(ld\+)?json/.test(m[1])) continue;
     hashes.add(`'sha256-${createHash("sha256").update(m[2]).digest("base64")}'`);
   }
