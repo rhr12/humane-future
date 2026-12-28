@@ -1,0 +1,48 @@
+import type { Metadata } from "next";
+import { Checked, DateText, DemoTag, Empty, External, Filters, PageHeader, Status } from "@/components/ui";
+import type { Prisma } from "@/generated/prisma/client";
+import { publicDb } from "@/lib/db";
+import { formatNumber, one, oneOf, plural, type Params } from "@/lib/format";
+import { CAMPAIGN_STATUS, labelsOf } from "@/lib/labels";
+
+export const metadata: Metadata = { title: "Petition directory", description: "Petitions and action alerts from established animal protection organizations, with links to the official pages." };
+
+export default async function Petitions({ searchParams }: { searchParams: Promise<Params> }) {
+  const p = await searchParams;
+  const q = one(p, "q"), status = oneOf(p, "status", CAMPAIGN_STATUS);
+  const contains = { contains: q, mode: "insensitive" as const };
+  const where: Prisma.PetitionWhereInput = { campaignStatus: status, ...(q && { OR: [{ title: contains }, { organizer: contains }, { description: contains }, { eligibility: contains }] }) };
+  const rows = await publicDb().petition.findMany({ where, orderBy: [{ campaignStatus: "asc" }, { featured: "desc" }, { title: "asc" }] });
+  return (
+    <>
+      <PageHeader title="Petition directory" image={{ src: "/images/fox-sleeping.jpg", alt: "A red fox asleep, curled up with its tail around it", position: "60% 50%" }}><p>We link to the organizer’s own page. You sign there, once, for yourself. We never sign or submit anything for you.</p></PageHeader>
+      <div className="wrap py-10">
+        <Filters action="/petitions" q={q} searchLabel="Topic, organizer or place" filters={[{ name: "status", label: "Status", options: labelsOf(CAMPAIGN_STATUS), value: status }]} />
+        <p className="py-5 text-muted" role="status">{plural(rows.length, "petition")} found</p>
+        {rows.length ? (
+          <ul className="rule-list">
+            {rows.map((x) => (
+              <li key={x.id} id={x.slug} className="grid gap-x-12 gap-y-5 py-8 lg:grid-cols-[1.600fr_1fr]">
+                <div>
+                  <Status tone={CAMPAIGN_STATUS[x.campaignStatus].tone}>{CAMPAIGN_STATUS[x.campaignStatus].label}</Status>
+                  <h2 className="mt-1.5 text-[1.650rem]">{x.title} <DemoTag show={x.isDemo} /></h2>
+                  <p className="mt-1 text-muted">Organized by {x.organizer}</p>
+                  <p className="mt-3 max-w-[64ch]">{x.description}</p>
+                  {x.campaignStatus === "ACTIVE" && <External href={x.petitionUrl} className="btn mt-5">Open the official page</External>}
+                </div>
+                <dl className="grid content-start gap-x-6 gap-y-3 text-[.9688rem] sm:grid-cols-2">
+                  <div><dt className="font-semibold">Signatures</dt><dd>{x.signatureCount !== null ? <>{formatNumber(x.signatureCount)}<span className="hint block">counted <DateText date={x.signatureCheckedAt} style="medium" /></span></> : "Not published by the organizer"}</dd></div>
+                  <div><dt className="font-semibold">Goal</dt><dd>{x.signatureGoal ? formatNumber(x.signatureGoal) : "Not stated"}</dd></div>
+                  <div><dt className="font-semibold">Deadline</dt><dd>{x.deadline ? <DateText date={x.deadline} /> : "Not stated"}</dd></div>
+                  <div><dt className="font-semibold">Who can take part</dt><dd>{x.eligibility}</dd></div>
+                  {x.signatureCount !== null && !!x.signatureGoal && <div className="sm:col-span-2"><progress className="h-2 w-full accent-[var(--brand)]" value={x.signatureCount} max={x.signatureGoal} aria-label={`${formatNumber(x.signatureCount)} of ${formatNumber(x.signatureGoal)} signatures`} /></div>}
+                  <div className="sm:col-span-2"><Checked date={x.verifiedAt} /></div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        ) : <Empty title={q || status ? "No petitions match those filters." : "No petitions are listed right now."} />}
+      </div>
+    </>
+  );
+}
