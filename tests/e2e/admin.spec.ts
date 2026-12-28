@@ -50,12 +50,16 @@ test("a brand goes from draft to public only when it is ready", async ({ page })
   await expect(page.getByText("Before this can be published:")).toBeVisible();
   expect((await page.request.get("/brands/quiet-test-balm")).status()).toBe(404);
   await page.getByRole("button", { name: "Approve and publish" }).click();
+  await expect(page.getByText("Confirm that you checked the sources yourself.").first()).toBeVisible();
+  await page.getByLabel(/I opened every source/).check();
+  await page.getByRole("button", { name: "Approve and publish" }).click();
   await expect(page.getByText("Not ready to publish.")).toBeVisible();
 
   await page.getByLabel(/^Justification/).fill("No documentation has been found, so the brand stays unverified.");
   await page.getByLabel("Last verified").fill("2026-12-01");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
+  await page.getByLabel(/I opened every source/).check();
   await page.getByRole("button", { name: "Approve and publish" }).click();
   await expect(page.getByRole("link", { name: "View public page" })).toBeVisible();
   expect((await page.request.get("/brands/quiet-test-balm")).status()).toBe(200);

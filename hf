@@ -11,7 +11,34 @@ dc() {
   [ -f "$ENV_FILE" ] || die "production.env is missing. Run ./hf setup first."
   docker compose --env-file "$ENV_FILE" -f compose.yaml "$@"
 }
-port_busy() { if command -v lsof >/dev/null 2>&1; then lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; else (exec 3<>"/dev/tcp/127.0.0.1/$1") >/dev/null 2>&1; fi; }
+# In use by a program, or claimed by another container even if that container is stopped.
+port_busy() {
+  if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; then return 0; fi
+  if (exec 3<>"/dev/tcp/127.0.0.1/$1") >/dev/null 2>&1; then return 0; fi
+  [ -n "$(port_owner "$1")" ]
+}
+port_owner() {
+  local ids; ids=$(docker ps -aq 2>/dev/null) || return 0
+  [ -n "$ids" ] || return 0
+  # shellcheck disable=SC2086
+  docker inspect --format '{{.Name}}{{range .HostConfig.PortBindings}}{{range .}} :{{.HostPort}}{{end}}{{end}} ' $ids 2>/dev/null | grep -v '^/humane-future-' | grep ":$1 " | sed 's|^/||; s/ .*//' | head -1 || true
+}
+tailscale_cli() {
+  if command -v tailscale >/dev/null 2>&1; then echo tailscale
+  elif [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]; then echo /Applications/Tailscale.app/Contents/MacOS/Tailscale; fi
+}
+# HTTPS ports that Tailscale Serve or Funnel already uses, one per line. Reads only.
+serve_ports() {
+  local cli; cli=$(tailscale_cli); [ -n "$cli" ] || return 0
+  "$cli" serve status --json 2>/dev/null | grep -oE '"([^"/]*:)?[0-9]{2,5}" *:' | grep -oE '[0-9]{2,5}"' | tr -d '"' | sort -un || true
+}
+# 8443 is skipped even when it looks free: other self-hosted apps often use it.
+admin_https_port() {
+  local p used; used=" 443 8443 $(serve_ports | tr '\n' ' ') "
+  p=$(setting ADMIN_HTTPS_PORT); p=${p:-9443}
+  while case "$used" in *" $p "*) true ;; *) port_busy "$p" ;; esac; do p=$((p + 1)); done
+  echo "$p"
+}
 set_value() { # name value
   grep -v "^$1=" "$ENV_FILE" > "$ENV_FILE.new" || true
   printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE.new"
@@ -44,10 +71,16 @@ preflight() {
       if docker volume inspect "humane-future_$name" >/dev/null 2>&1; then say "  Warning: a volume called humane-future_$name exists. It would be reused."; problems=1; fi
     done
     say ""
-    for p in "${WEB_PORT:-$(setting WEB_PORT)}" "${ADMIN_PORT:-$(setting ADMIN_PORT)}"; do
+    for p in "$(setting WEB_PORT)" "$(setting ADMIN_PORT)"; do
       [ -n "$p" ] || continue
-      if port_busy "$p"; then say "Port $p:  in use. Choose another in production.env."; problems=1; else say "Port $p:  free"; fi
+      if port_busy "$p"; then name=$(port_owner "$p"); say "Port $p:  in use${name:+ by the container $name}. Choose another in production.env."; problems=1; else say "Port $p:  free"; fi
     done
+  fi
+  if [ -n "$(tailscale_cli)" ]; then
+    say "Tailscale:  ports already served: $(serve_ports | tr '\n' ' ')"
+    say "            the admin area would use $(admin_https_port), which is free. See ./hf tailscale"
+  else
+    say "Tailscale:  not found on this computer."
   fi
   say ""
   if [ "$problems" = 0 ]; then say "Ready."; else say "Look at the warnings above before going on."; return 1; fi
@@ -62,12 +95,14 @@ setup() {
   umask 077
   cat > "$ENV_FILE" <<EOF
 # Production settings for this computer. Never commit or share this file.
-# Keep a copy of APP_SECRET in a password manager: without it, encrypted messages,
-# subscriber addresses and two-step sign-in keys in a backup cannot be read.
+# Keep a copy of APP_SECRET and FORM_SECRET in a password manager: without them, two-step
+# sign-in keys, messages and subscriber addresses in a backup cannot be read.
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 PUBLIC_DB_PASSWORD=$(openssl rand -hex 24)
 INTAKE_DB_PASSWORD=$(openssl rand -hex 24)
 APP_SECRET=$(openssl rand -hex 32)
+# Encrypts what visitors submit. The public site holds this one and never APP_SECRET.
+FORM_SECRET=$(openssl rand -hex 32)
 
 # Both ports are bound to 127.0.0.1 only.
 WEB_PORT=$web
@@ -77,8 +112,14 @@ BACKUP_PATH=./backups
 
 # Keep false until you have decided to launch publicly.
 ALLOW_INDEXING=false
-# true only behind a reverse proxy that sets X-Forwarded-For itself.
+# "cloudflare" behind Cloudflare Tunnel, which "./hf tunnel" sets. "true" only behind
+# another reverse proxy that sets X-Forwarded-For itself.
 TRUST_PROXY=false
+# Optional: the 32-character site token from Cloudflare Web Analytics.
+CF_WEB_ANALYTICS_TOKEN=
+# HTTPS port for the admin area on your Tailscale network. Never 443 or 8443 if another
+# service uses them. "./hf tailscale" checks.
+ADMIN_HTTPS_PORT=9443
 # true once a second person can review.
 REQUIRE_SECOND_REVIEWER=false
 # Must be true when the admin site is opened over HTTPS, as with Tailscale Serve.
@@ -99,6 +140,109 @@ EOF
   fi
   say "Wrote production.env with random passwords. Site port $web, admin port $admin."
   say "Next: ./hf preflight, then ./hf start"
+}
+
+# Settings introduced by later versions.
+complete_settings() {
+  if [ -z "$(setting FORM_SECRET)" ]; then set_value FORM_SECRET "$(setting APP_SECRET)"; say "Added FORM_SECRET to production.env."; fi
+}
+
+tailscale_help() {
+  # Prints commands. Runs none of them.
+  local cli port; cli=$(tailscale_cli); port=$(admin_https_port)
+  [ -n "$cli" ] || { say "Tailscale was not found, so ports it serves could not be checked."; cli=tailscale; }
+  say "Ports Tailscale already serves here: $(serve_ports | tr '\n' ' ')"
+  say ""
+  if "$cli" serve status 2>/dev/null | grep -q "127.0.0.1:$(setting ADMIN_PORT)\$"; then say "The admin area is already served. Nothing to do."; return; fi
+  say "To open the admin area on your private network only, run:"
+  say "  $cli serve --bg --https=$port http://127.0.0.1:$(setting ADMIN_PORT)"
+  say "To close it again:"
+  say "  $cli serve --https=$port off"
+  say ""
+  say "Do not use \"funnel\" for this, and do not run \"serve reset\": that would remove your other services too."
+}
+
+CLOUDFLARED=$(sed -n 's|.*image: \(cloudflare/cloudflared:.*\)|\1|p' compose.yaml)
+cf() { docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/nonroot -v "$PWD/tunnel:/home/nonroot/.cloudflared" "$CLOUDFLARED" "$@"; } # sensitive-check: allow
+
+tunnel_setup() {
+  # Creates the tunnel and its DNS records. Does not start it, so nothing becomes reachable.
+  local domain="${1:-}" id
+  case "$domain" in ""|*/*|www.*) die "give the bare domain, for example: ./hf tunnel example.org" ;; esac
+  [ ! -e tunnel/credentials.json ] || die "a tunnel is already set up in tunnel/."
+  mkdir -p tunnel && chmod 700 tunnel
+  say "A link will appear. Open it, sign in to Cloudflare and choose $domain."
+  cf tunnel login
+  [ -e tunnel/cert.pem ] || die "Cloudflare sign-in did not finish. Nothing was created."
+  cf tunnel create humane-future
+  id=$(cd tunnel && ls ./*.json 2>/dev/null | sed 's|^\./||; s|\.json$||' | head -1)
+  [ -n "$id" ] || die "the tunnel was not created."
+  mv "tunnel/$id.json" tunnel/credentials.json
+  sed "s/__DOMAIN__/$domain/g" deploy/cloudflared.yml.template > tunnel/config.yml
+  # The container reads these as another user. The folder itself stays closed to others.
+  chmod 644 tunnel/credentials.json tunnel/config.yml
+  set_value TUNNEL_ID "$id"; set_value SITE_URL "https://$domain"; set_value TRUST_PROXY cloudflare
+  cf tunnel route dns "$id" "$domain" || say "Add this record by hand: CNAME $domain to $id.cfargotunnel.com, proxied. Remove old A or CNAME records first."
+  cf tunnel route dns "$id" "www.$domain" || say "Add this record by hand: CNAME www to $id.cfargotunnel.com, proxied."
+  # This certificate can change the whole Cloudflare zone and is no longer needed.
+  rm -f tunnel/cert.pem
+  say ""; say "Tunnel prepared but NOT running. The site is still private."
+  say "Next: ./hf start, then ./hf check. Only ./hf publish makes it public."
+}
+
+RESULT=0
+ok() { say "  ok      $1"; }
+bad() { say "  PROBLEM $1"; RESULT=1; }
+expect() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (expected $3, found $2)"; fi; }
+status_of() { curl -s -o /dev/null -m 10 -w '%{http_code}' "$@" || true; }
+
+# Without this, exec would swallow the approval typed at the next prompt.
+dcx() { dc exec -T "$@" </dev/null; }
+release_check() {
+  # Proves the separation on the running containers. Changes nothing.
+  local web admin path out
+  web="http://127.0.0.1:$(setting WEB_PORT)"; admin="http://127.0.0.1:$(setting ADMIN_PORT)"
+  say "Public site"
+  expect "answers" "$(status_of "$web/api/health")" 200
+  for path in /admin /admin/login /admin/data /api/admin/export /api/admin/files/x/1 /ADMIN /%61dmin //admin; do expect "$path does not exist" "$(status_of --path-as-is -L "$web$path")" 404; done
+  out=$(dcx web sh -c 'env' | cut -d= -f1 | grep -E '^(DATABASE_URL|APP_SECRET|SMTP_URL|POSTGRES_PASSWORD|TUNNEL)' | tr '\n' ' ' || true)
+  expect "holds no private credentials" "${out:-none}" none
+  expect "holds no private files" "$(dcx web sh -c 'ls /data | tr "\n" " "')" "public "
+  out=$(dcx web node -e 'fetch("http://admin:3000/admin/login",{signal:AbortSignal.timeout(4000)}).then(()=>console.log("reachable"),()=>console.log("unreachable"))')
+  expect "cannot reach the admin container" "$out" unreachable
+  out=$(dcx web node -e '
+    const net=require("net"),port=+process.argv[1];
+    const t=[["host.docker.internal",port],["gateway.docker.internal",port],["192.168.65.254",port],["172.17.0.1",port],["1.1.1.1",443]];
+    Promise.all(t.map(([h,p])=>new Promise(r=>{const s=net.connect({host:h,port:p,timeout:3000});s.on("connect",()=>{s.destroy();r(h)});for(const e of ["error","timeout"])s.on(e,()=>{s.destroy();r("")})}))).then(x=>{console.log(x.filter(Boolean).join(" ")||"no route");process.exit()})' "$(setting ADMIN_PORT)")
+  expect "has no route to this computer, its other services or the internet" "$out" "no route"
+  say "Admin"
+  expect "answers on this computer" "$(status_of "$admin/api/health")" 200
+  expect "refuses anything that came through Cloudflare" "$(status_of -H 'cf-ray: test' "$admin/admin/login")" 404
+  out=$(docker ps --filter label=com.docker.compose.project=humane-future --format '{{.Ports}}' | grep -oE '[0-9.:\[\]]+:[0-9]+->' | grep -v '^127\.0\.0\.1:' || true)
+  expect "all ports are limited to this computer" "${out:-none}" none
+  say "Database"
+  dcx jobs node_modules/.bin/tsx scripts/check-release.ts || RESULT=1
+  say "Tunnel"
+  if [ -e tunnel/config.yml ]; then
+    if docker run --rm -v "$PWD/tunnel/config.yml:/c.yml:ro" "$CLOUDFLARED" tunnel --config /c.yml ingress validate >/dev/null 2>&1; then ok "configuration is valid"; else bad "configuration is not valid"; fi
+    out=$(sed -n 's/.*service: *//p' tunnel/config.yml | sort -u | tr '\n' ' ')
+    expect "leads only to the public container" "$out" "http://web:3000 http_status:404 "
+    expect "site address uses https" "$(setting SITE_URL | cut -d: -f1)" https
+  else say "  --      not set up yet"; fi
+  if [ -n "$(dc --profile tunnel ps -q tunnel 2>/dev/null)" ]; then say "  --      running: the site IS public"; else say "  --      not running: the site is private"; fi
+  say ""
+  if [ "$RESULT" = 0 ]; then say "All checks passed."; else say "Do not publish until every problem above is fixed."; return 1; fi
+}
+
+publish() {
+  local site answer; site=$(setting SITE_URL)
+  [ -e tunnel/credentials.json ] && [ -n "$(setting TUNNEL_ID)" ] || die "set up the tunnel first. See docs/CLOUDFLARE.md"
+  release_check || die "the release check failed."
+  say ""; say "This makes $site visible to everyone on the internet."
+  printf 'Type PUBLISH %s to approve: ' "${site#https://}"; read -r answer || answer=
+  [ "$answer" = "PUBLISH ${site#https://}" ] || die "nothing was published."
+  dc --profile tunnel up -d --wait --wait-timeout 90 tunnel || { dc --profile tunnel stop tunnel; die "the tunnel could not connect, so it was stopped. See: ./hf logs tunnel"; }
+  say "Public. To take it offline at once: ./hf unpublish"
 }
 
 remember() { printf '%s %s\n' "$(git rev-parse HEAD)" "$(setting HF_TAG)" > "$STATE"; }
@@ -143,13 +287,20 @@ rollback() {
   say "Rolled back."
 }
 
+# Commands that promise to read only must not add settings.
+case "${1:-}" in ""|preflight|tailscale|setup) ;; *) if [ -f "$ENV_FILE" ]; then complete_settings; fi ;; esac
 case "${1:-help}" in
   preflight) preflight ;;
   setup) setup ;;
   start) [ -n "$(setting HF_TAG)" ] || set_value HF_TAG "$(git describe --tags --always)"; docker image inspect "humane-future-web:$(setting HF_TAG)" >/dev/null 2>&1 || build; wait_healthy; say "Site:  http://127.0.0.1:$(setting WEB_PORT)"; say "Admin: http://127.0.0.1:$(setting ADMIN_PORT)/admin" ;;
-  stop) dc stop ;;
-  status) dc ps ;;
-  logs) shift; dc logs --tail 200 "$@" ;;
+  stop) dc --profile tunnel stop ;;
+  tailscale) tailscale_help ;;
+  tunnel) tunnel_setup "${2:-}" ;;
+  check) release_check ;;
+  publish) publish ;;
+  unpublish) dc --profile tunnel rm -sf tunnel; say "Offline. The site is private again." ;;
+  status) dc --profile tunnel ps ;;
+  logs) shift; dc --profile tunnel logs --tail 200 "$@" ;;
   admin) [ -n "${2:-}" ] || die "say which username, for example: ./hf admin fern"; dc exec -T jobs node_modules/.bin/tsx scripts/admin-create.ts "$2" ;;
   import) [ -f "${2:-}" ] || die "say which file, for example: ./hf import private-data/research.json"; dc exec -T jobs sh -c 'cat > /tmp/pack.json && node_modules/.bin/tsx scripts/import-research.ts /tmp/pack.json; code=$?; rm -f /tmp/pack.json; exit $code' < "$2" ;;
   legislators) dc exec -T jobs node_modules/.bin/tsx scripts/update-legislators.ts ;;
@@ -170,6 +321,11 @@ Usage: ./hf <command>
   preflight          Check this computer. Reads only.
   setup              Write production.env with random passwords and free ports
   start | stop       Start or stop the site
+  check              Prove that the public site cannot reach anything private
+  tailscale          Show how to open the admin area privately, on a free port
+  tunnel <domain>    Prepare Cloudflare Tunnel without starting it
+  publish            Make the site public, after checks and your typed approval
+  unpublish          Take the public site offline at once
   status | logs      See what is running
   admin <username>   Create an administrator, or reset one who is locked out
   import <file>      Add a research pack to the review queue

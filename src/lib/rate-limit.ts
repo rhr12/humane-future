@@ -9,7 +9,9 @@ import { env } from "./env";
  */
 export async function callerKey() {
   const h = await headers();
-  const forwarded = env.trustProxy ? h.get("x-forwarded-for")?.split(",").at(-1)?.trim() : null;
+  const address = env.trustProxy === "cloudflare" ? h.get("cf-connecting-ip") : env.trustProxy ? h.get("x-forwarded-for")?.split(",").at(-1)?.trim() : null;
+  // One home usually holds a whole IPv6 /64, so count it as one caller.
+  const forwarded = address?.includes(":") ? address.split(":").slice(0, 4).join(":") : address;
   const day = new Date().toISOString().slice(0, 10);
   return keyedHash(`${day}:${forwarded ?? "direct"}`, "caller").slice(0, 24);
 }

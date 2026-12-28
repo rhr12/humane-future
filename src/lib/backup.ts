@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { resetConnections } from "./db";
+import { db, resetConnections } from "./db";
+import { visibilityRule } from "./demo-guard";
 import { env } from "./env";
 
 const run = promisify(execFile);
@@ -81,6 +82,8 @@ export async function restoreBackup(name: string) {
   const safety = await createBackup("before-restore");
   await run("pg_restore", ["--clean", "--if-exists", "--single-transaction", "--exit-on-error", `--dbname=${new URL(env.databaseUrl).pathname.slice(1)}`, backupPath(name)], { env: pgEnv(), timeout: 600_000, maxBuffer: 20_000_000 });
   await resetConnections();
+  // The restored rules may come from a development copy.
+  await db().$executeRawUnsafe(visibilityRule(env.isProduction));
   return safety;
 }
 

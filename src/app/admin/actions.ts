@@ -57,7 +57,7 @@ export async function login(_: S, form: FormData): Promise<S> {
   }
   if (user.totpEnabled && user.totpSecret) {
     if (!code) return { needsCode: true, message: "Enter the six-digit code from your authenticator app." };
-    const step = verifyTotp(decrypt(user.totpSecret), code, user.totpLastStep);
+    const step = verifyTotp(decrypt(user.totpSecret, "staff"), code, user.totpLastStep);
     // The conditional update makes each code single-use even if two requests race.
     const used = step !== null && (await db().user.updateMany({ where: { id: user.id, totpLastStep: { lt: step } }, data: { totpLastStep: step } })).count === 1;
     if (!used) {
@@ -110,7 +110,7 @@ export async function beginTotp(_: S, form: FormData): Promise<S> {
   return act("content.read", async (me) => {
     const user = await confirmPassword(me.id, String(form.get("current") ?? ""));
     if (user.totpEnabled) throw new Problem("Two-step sign-in is already on.");
-    await db().user.update({ where: { id: me.id }, data: { totpSecret: encrypt(newTotpSecret()), totpLastStep: 0 } });
+    await db().user.update({ where: { id: me.id }, data: { totpSecret: encrypt(newTotpSecret(), "staff"), totpLastStep: 0 } });
   });
 }
 
@@ -118,7 +118,7 @@ export async function finishTotp(_: S, form: FormData): Promise<S> {
   return act("content.read", async (me) => {
     if (!(await allow(db(), `totp:${me.id}`, 10, 900))) throw new Problem("Too many attempts. Please wait 15 minutes.");
     const user = await db().user.findUniqueOrThrow({ where: { id: me.id } });
-    const step = user.totpSecret && !user.totpEnabled ? verifyTotp(decrypt(user.totpSecret), str(form, "code").replace(/\s/g, "")) : null;
+    const step = user.totpSecret && !user.totpEnabled ? verifyTotp(decrypt(user.totpSecret, "staff"), str(form, "code").replace(/\s/g, "")) : null;
     if (step === null) return { errors: { code: "That code did not match. Wait for the next one and try again." } };
     await db().user.update({ where: { id: me.id }, data: { totpEnabled: true, totpLastStep: step } });
     await audit(me, "account.two_step_on");
@@ -170,6 +170,7 @@ export async function deleteRecord(key: string, id: string, _: S, form: FormData
 
 export async function moveRecord(key: string, id: string, step: string, _: S, form: FormData): Promise<S> {
   return act("content.write", async (me) => {
+    if (step === "approve" && form.get("checked") !== "on") return { errors: { checked: "Confirm that you checked the sources yourself." } };
     const result = await transition(me, key, id, step, str(form, "comment", 1000));
     return result.message ? { message: result.message } : { ok: true };
   });

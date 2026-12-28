@@ -16,7 +16,7 @@ const Password = ({ name, label, hint, fresh }: { name: string; label: string; h
 export default async function Account() {
   const me = await requirePage();
   const user = await db().user.findUniqueOrThrow({ where: { id: me.id }, include: { sessions: { orderBy: { lastSeenAt: "desc" } } } });
-  const secret = user.totpSecret && !user.totpEnabled ? decrypt(user.totpSecret) : null;
+  const secret = user.totpSecret && !user.totpEnabled ? decrypt(user.totpSecret, "staff") : null;
   return (
     <>
       <Top title="My account">Signed in as {user.username}.</Top>

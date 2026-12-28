@@ -1,0 +1,11 @@
+# Written to tunnel/config.yml by "./hf tunnel". The only destination is the public
+# container. Nothing here, or in the Cloudflare dashboard, can point the tunnel elsewhere.
+credentials-file: /etc/cloudflared/credentials.json
+metrics: 127.0.0.1:20241
+no-autoupdate: true
+ingress:
+  - hostname: __DOMAIN__
+    service: http://web:3000
+  - hostname: www.__DOMAIN__
+    service: http://web:3000
+  - service: http_status:404

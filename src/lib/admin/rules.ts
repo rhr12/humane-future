@@ -9,9 +9,11 @@ export async function publicationProblems(model: string, id: string): Promise<st
   };
   switch (model) {
     case "brand": {
-      const b = await c.brand.findUniqueOrThrow({ where: { id }, include: { certifications: true, evidence: true, findings: true, statements: true, investigations: true, company: { include: { statements: true } } } });
+      const b = await c.brand.findUniqueOrThrow({ where: { id }, include: { certifications: true, evidence: true, findings: { include: { evidence: true } }, statements: true, investigations: true, company: { include: { statements: true } } } });
       need((b.classificationJustification?.trim().length ?? 0) >= 20, "Write a justification for the classification (at least 20 characters).");
       need(b.lastVerifiedAt, "Enter the date the sources were last verified.");
+      const cited = new Map([...b.evidence, ...b.findings.flatMap((f) => (f.evidence ? [f.evidence] : []))].map((e) => [e.id, e]));
+      for (const e of cited.values()) need(e.status === "PUBLISHED", `Verify and publish the source “${e.title}” first.`);
       need(b.categories.length, "Choose at least one category.");
       if (b.companyId) need(b.company?.status === "PUBLISHED", "Publish the parent company first, or remove it.");
       if (b.classification === "VERIFIED_CRUELTY_FREE") need(b.certifications.some((x) => x.state === "CERTIFIED" && x.verifiedAt && x.listingUrl), "“Verified cruelty-free” needs a current certification with a directory link and check date.");
@@ -21,6 +23,16 @@ export async function publicationProblems(model: string, id: string): Promise<st
         need(b.evidence.some((e) => e.status === "PUBLISHED" && (e.nature === "OFFICIAL_RECORD" || e.nature === "CORPORATE_CLAIM")), "“Confirmed animal testing” needs a published primary source: an official record or the company’s own disclosure.");
       }
       if (b.classification === "UNDER_INVESTIGATION") need(b.investigations.length, "“Under investigation” needs a linked investigation.");
+      break;
+    }
+    case "company": {
+      const x = await c.company.findUniqueOrThrow({ where: { id }, include: { statements: true } });
+      need(x.statements.every((s) => s.accessedAt), "Enter the date each company statement was read.");
+      break;
+    }
+    case "certification": {
+      const x = await c.certification.findUniqueOrThrow({ where: { id } });
+      need(x.verifiedAt && x.websiteUrl, "Enter the program's website and the date its requirements were verified.");
       break;
     }
     case "evidence": {
@@ -51,6 +63,7 @@ export async function publicationProblems(model: string, id: string): Promise<st
     }
     case "campaign": {
       const x = await c.campaign.findUniqueOrThrow({ where: { id } });
+      if (x.sourceUrl) need(x.verifiedAt, "Enter the date the source was verified.");
       if (x.type === "LEGISLATIVE") need(x.sourceUrl && x.verifiedAt, "Legislative campaigns need an official source and a verification date.");
       break;
     }
@@ -64,6 +77,7 @@ export async function publicationProblems(model: string, id: string): Promise<st
     case "article": {
       const a = await c.article.findUniqueOrThrow({ where: { id }, include: { evidence: true, corrections: true } });
       if (a.type !== "OPINION" && a.type !== "CAMPAIGN_UPDATE") need(a.evidence.length, "Link at least one source from the evidence library.");
+      for (const e of a.evidence) need(e.status === "PUBLISHED", `Verify and publish the source “${e.title}” first.`);
       if (a.imagePath) need(a.imageAlt, "Describe the image for people who cannot see it.");
       if (a.retracted) need(a.corrections.some((x) => x.kind === "RETRACTION"), "Add a retraction notice under Corrections.");
       break;

@@ -73,6 +73,8 @@ export async function save(user: StaffUser, key: string, id: string | null, form
   if (before && "updatedAt" in before && form.get("updatedAt") !== (before.updatedAt as Date).toISOString()) {
     return { message: "Someone else changed this record while you were editing. Copy your changes, reload the page and try again." };
   }
+  if (before?.isDemo && values.isDemo === false) return { errors: { isDemo: "An invented record can never become a real one. Create a new record instead." } };
+  if (values.isDemo === true && env.isProduction) return { errors: { isDemo: "Demonstration records are not allowed on the production site." } };
   if (resource.key === "scores") {
     const criterion = await db().transparencyCriterion.findUnique({ where: { id: String(values.criterionId) } });
     if (criterion && Number(values.points) > criterion.maxPoints) return { errors: { points: `The maximum is ${criterion.maxPoints}.` } };
@@ -134,8 +136,11 @@ async function recheck(user: StaffUser, key: string, ids: string[]) {
 
 /** Live records that rely on a source. Read before the source is removed. */
 export async function dependents(evidenceId: string) {
-  const link = { where: { evidence: { some: { id: evidenceId } } }, select: { id: true } };
-  const [brands, articles] = await Promise.all([db().brand.findMany(link), db().article.findMany(link)]);
+  const cites = { evidence: { some: { id: evidenceId } } };
+  const [brands, articles] = await Promise.all([
+    db().brand.findMany({ where: { OR: [cites, { findings: { some: { evidenceId } } }] }, select: { id: true } }),
+    db().article.findMany({ where: cites, select: { id: true } }),
+  ]);
   return { brands: brands.map((b) => b.id), articles: articles.map((a) => a.id) };
 }
 export const recheckDependents = async (user: StaffUser, d: Awaited<ReturnType<typeof dependents>>) =>
@@ -188,6 +193,7 @@ export async function transition(user: StaffUser, key: string, id: string, step:
   if (!row) return { message: "This record no longer exists." };
   if (!(s.from as readonly string[]).includes(String(row.status))) return { message: "The status has already changed. Reload the page." };
 
+  if (step === "approve" && row.isDemo && env.isProduction) return { message: "Demonstration records can never be published on the production site." };
   if (step === "approve") {
     const problems = await publicationProblems(resource.model, id);
     if (problems.length) return { message: `Not ready to publish. ${problems.join(" ")}` };

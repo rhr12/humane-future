@@ -4,8 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Markdown } from "@/components/markdown";
 import { ClassificationMark, Crumbs, DateText, External, PageHeader } from "@/components/ui";
-import { ABOUT, PHOTOS } from "@/content/about";
+import { ABOUT, PHOTOS, thirdParties } from "@/content/about";
 import type { Classification } from "@/generated/prisma/enums";
+import { env } from "@/lib/env";
 import { CLASSIFICATION } from "@/lib/labels";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -28,7 +29,7 @@ export default async function PolicyPage({ params }: Props) {
     );
   const page = Object.hasOwn(ABOUT, slug) ? ABOUT[slug] : undefined;
   if (!page) notFound();
-  const [before, after] = page.body.split("{{CLASSIFICATIONS}}");
+  const [before, after] = page.body.replace("{{THIRD_PARTIES}}", thirdParties(env.trustProxy === "cloudflare", !!env.cloudflareAnalyticsToken)).split("{{CLASSIFICATIONS}}");
   return (
     <>
       <Crumbs items={[["About", "/about"]]} />

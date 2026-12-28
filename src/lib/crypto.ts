@@ -37,21 +37,22 @@ export async function verifyPassword(password: string, stored: string) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-function subkey(purpose: string) {
-  return Buffer.from(hkdfSync("sha256", env.appSecret, "humane-future", purpose, 32));
+type Vault = "forms" | "staff";
+function subkey(purpose: string, vault: Vault = "forms") {
+  return Buffer.from(hkdfSync("sha256", vault === "staff" ? env.appSecret : env.formSecret, "humane-future", purpose, 32));
 }
 
 /** AES-256-GCM for personal data at rest (subscriber emails, messages, 2FA secrets). */
-export function encrypt(plain: string) {
+export function encrypt(plain: string, vault: Vault = "forms") {
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", subkey("encryption"), iv);
+  const cipher = createCipheriv("aes-256-gcm", subkey("encryption", vault), iv);
   const body = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64");
 }
 
-export function decrypt(sealed: string) {
+export function decrypt(sealed: string, vault: Vault = "forms") {
   const raw = Buffer.from(sealed, "base64");
-  const decipher = createDecipheriv("aes-256-gcm", subkey("encryption"), raw.subarray(0, 12));
+  const decipher = createDecipheriv("aes-256-gcm", subkey("encryption", vault), raw.subarray(0, 12));
   decipher.setAuthTag(raw.subarray(12, 28));
   return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8");
 }

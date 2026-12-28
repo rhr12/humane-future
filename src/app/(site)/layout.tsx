@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { Beacon, MobileMenu, NavLinks, ThemeToggle } from "@/components/client";
 import { Mark, Wordmark } from "@/components/logo";
@@ -11,7 +12,9 @@ const FOOTER: [string, [string, string][]][] = [
   ["Humane Future", [["/about", "About us"], ["/contact", "Contact"], ["/about/accessibility", "Accessibility"], ["/about/privacy", "Privacy"], ["/about/terms", "Terms of use"], ["/about/photo-credits", "Photo credits"]]],
 ];
 
-export default function SiteLayout({ children }: { children: ReactNode }) {
+export default async function SiteLayout({ children }: { children: ReactNode }) {
+  const h = await headers();
+  const analytics = h.get("x-hf-analytics") === "1" ? env.cloudflareAnalyticsToken : null;
   return (
     <>
       <a href="#main" className="btn sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50">Skip to main content</a>
@@ -59,6 +62,9 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
         </div>
       </footer>
       <Beacon />
+      {/* "spa": false keeps it from following later clicks, some of which lead to pages it must not see. */}
+      {/* eslint-disable-next-line @next/next/no-sync-scripts -- module scripts never block the page */}
+      {analytics && <script type="module" nonce={h.get("x-nonce") ?? undefined} src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: analytics, spa: false })} />}
     </>
   );
 }

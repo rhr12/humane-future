@@ -6,7 +6,7 @@
 2. **Open it yourself** and enter the verification date. The date means a person read it that day.
 3. **Write the record.** Say what the source says and where it stops. Quote exactly, and tick “exact quotation” only for exact words.
 4. **Submit for review.** The page lists anything still missing.
-5. **An editor approves.** Until then, nobody outside the team can see it.
+5. **An editor approves,** one record at a time, and confirms having opened every source. Publish the sources first: a brand or article cannot go live while a source it cites is unpublished. There is no bulk approval. Until then, nobody outside the team can see it.
 
 ## Classifications
 

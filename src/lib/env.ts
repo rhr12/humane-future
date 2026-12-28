@@ -37,14 +37,30 @@ export const env = {
     if (secret.length < 32) throw new Error("APP_SECRET must be at least 32 characters.");
     return secret;
   },
+  /**
+   * Encrypts what visitors submit. The public site holds only this key, so it can never
+   * open staff two-step keys, which use APP_SECRET.
+   */
+  get formSecret() {
+    const secret = process.env.FORM_SECRET || this.appSecret;
+    if (secret.length < 32) throw new Error("FORM_SECRET must be at least 32 characters.");
+    return secret;
+  },
   get dataDir() {
     return process.env.DATA_DIR ?? "./data";
   },
   get backupDir() {
     return process.env.BACKUP_DIR ?? "./backups";
   },
-  get trustProxy() {
-    return process.env.TRUST_PROXY === "true";
+  /** Which proxy may tell us the visitor's address: "cloudflare", "true" for another reverse proxy, or none. */
+  get trustProxy(): "cloudflare" | "forwarded" | null {
+    const v = process.env.TRUST_PROXY;
+    return v === "cloudflare" ? "cloudflare" : v === "true" ? "forwarded" : null;
+  },
+  /** Cloudflare Web Analytics. Used only by the public site in production. */
+  get cloudflareAnalyticsToken() {
+    const v = process.env.CF_WEB_ANALYTICS_TOKEN ?? "";
+    return this.isProduction && !this.adminEnabled && /^[a-f0-9]{32}$/.test(v) ? v : null;
   },
   get secureCookies() {
     return process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : this.isProduction;

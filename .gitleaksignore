@@ -1,0 +1,2 @@
+# The published RFC 6238 example key, used to test two-step codes. Not a secret.
+ebfae0eecc2b28efe8cfe1d4af87c9711d65f22d:tests/unit/core.test.ts:generic-api-key:16

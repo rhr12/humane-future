@@ -118,10 +118,12 @@ Every one of these is listed on the [corrections page](/news/corrections). Spell
 If a correction affects a brand's classification, we review the profile at the same time.`,
   },
   privacy: {
-    title: "Privacy policy", intro: "We collect as little as we can and never sell or share it.", reviewed: "2026-12-28",
+    title: "Privacy policy", intro: "We collect as little as we can, and we never sell it.", reviewed: "2026-12-28",
     body: `## Visiting the site
 
-You can use the whole site without an account. We set no tracking or advertising cookies and load nothing from other companies' servers.
+You can use the whole site without an account. We set no tracking or advertising cookies.
+
+{{THIRD_PARTIES}}
 
 We count page views as daily totals per page. A count contains no IP address, device identifier, location or referring site. If your browser sends a Do Not Track or Global Privacy Control signal, your visit is not counted.
 
@@ -201,3 +203,11 @@ export const PHOTOS: { file: string; what: string; title: string; author: string
   { file: "deer-path", what: "White-tailed deer on a path", title: "About to Take Flight", author: "Emery Way", url: "https://www.flickr.com/photos/emeryway/3023093907" },
   { file: "deer-meadow", what: "Doe among wildflowers", title: "IMG_0096", author: "Casey Brown", url: "https://www.flickr.com/photos/cbrown1023/2668203834" },
 ];
+
+/** Fills in the privacy page with what this installation really does. */
+export function thirdParties(cloudflare: boolean, analytics: boolean) {
+  if (!cloudflare && !analytics) return "Pages load nothing from other companies' servers.";
+  const out = ["Cloudflare, Inc. delivers this site and protects it from attacks. To do that, it handles your IP address and the pages you request, and it may set a short-lived security cookie. It works on our behalf under its [privacy policy](https://www.cloudflare.com/privacypolicy/)."];
+  if (analytics) out.push("We also use Cloudflare Web Analytics to see which pages are read and how fast they load. It sets no cookies and builds no profile of you. We do not load it on the contact, newsletter, search, representative or student pages, or if your browser sends a Do Not Track or Global Privacy Control signal.");
+  return out.join("\n\n");
+}

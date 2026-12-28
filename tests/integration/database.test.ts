@@ -9,6 +9,7 @@ import { db, intakeDb, publicDb, resetConnections } from "@/lib/db";
 import { today } from "@/lib/format";
 import { tidy } from "@/lib/maintenance";
 import { allow } from "@/lib/rate-limit";
+import { execFileSync } from "node:child_process";
 import { appendFile } from "node:fs/promises";
 import { backupPath } from "@/lib/backup";
 
@@ -44,6 +45,28 @@ describe("what the public database role can reach", () => {
     expect(await publicDb().company.count({ where: { slug: "demo" } })).toBe(0);
     process.env.APP_ENV = "test";
     await resetConnections();
+  });
+});
+
+describe("production", () => {
+  const roles = (APP_ENV: string) => execFileSync("node_modules/.bin/tsx", ["scripts/db-roles.ts"], { env: { ...process.env, APP_ENV }, stdio: "pipe" });
+  it("refuses demonstration records in the database itself, even when the site asks for them", async () => {
+    expect(await publicDb().company.count({ where: { slug: "demo" } })).toBe(1);
+    roles("production");
+    try { expect(await publicDb().company.count({ where: { slug: "demo" } })).toBe(0); } finally { roles("test"); }
+  });
+  it("cannot publish a demonstration record, or turn one into a real record", async () => {
+    const c = await db().company.create({ data: { slug: "demo-2", name: "Demo 2", isDemo: true } });
+    process.env.APP_ENV = "production";
+    try { expect((await transition(staff.ADMIN, "companies", c.id, "approve")).message).toMatch(/never be published/); } finally { process.env.APP_ENV = "test"; }
+    const r = await save(staff.ADMIN, "companies", c.id, form({ name: "Demo 2", updatedAt: c.updatedAt.toISOString() }));
+    expect(r.errors?.isDemo).toMatch(/never become/);
+  });
+  it("hides links to unpublished records", async () => {
+    await db().brand.create({ data: { slug: "linked", name: "Linked", status: "PUBLISHED", classification: "UNVERIFIED", investigations: { create: { slug: "secret", title: "Secret", summary: "s" } } } });
+    expect(await publicDb().$queryRaw`SELECT count(*)::int n FROM content."_BrandInvestigations"`).toEqual([{ n: 0 }]);
+    await db().investigation.update({ where: { slug: "secret" }, data: { status: "PUBLISHED" } });
+    expect(await publicDb().$queryRaw`SELECT count(*)::int n FROM content."_BrandInvestigations"`).toEqual([{ n: 1 }]);
   });
 });
 
@@ -115,7 +138,18 @@ describe("publishing", () => {
     const source = await db().evidence.create({ data: { slug: "s", title: "Filing", author: "Agency", summary: "x", category: "REGULATORY_DOCUMENT", nature: "OFFICIAL_RECORD", sourceUrl: "https://example.org", verifiedAt: today(), status: "PUBLISHED" } });
     await db().brand.update({ where: { id: brand }, data: { classification: "CONFIRMED_TESTING", status: "PUBLISHED", evidence: { connect: { id: source.id } }, findings: { create: { dimension: "INGREDIENT", finding: "TESTING_DOCUMENTED", summary: "x", evidenceId: source.id } } } });
     expect(await publicationProblems("brand", brand)).toEqual([]);
+    await db().evidence.update({ where: { id: source.id }, data: { status: "IN_REVIEW" } });
+    expect((await publicationProblems("brand", brand)).join()).toMatch(/publish the source “Filing” first/);
+    await db().evidence.update({ where: { id: source.id }, data: { status: "PUBLISHED" } });
     expect(await remove(staff.EDITOR, "evidence", source.id)).toMatch(/taken offline/);
+    expect((await db().brand.findUnique({ where: { id: brand } }))!.status).toBe("IN_REVIEW");
+  });
+  it("takes a page down when a source cited only by a finding is withdrawn", async () => {
+    const source = await db().evidence.create({ data: { slug: "s2", title: "Notice", author: "Agency", summary: "x", category: "REGULATORY_DOCUMENT", nature: "OFFICIAL_RECORD", sourceUrl: "https://example.org", verifiedAt: today(), status: "PUBLISHED" } });
+    await db().policyFinding.deleteMany({ where: { brandId: brand } });
+    await db().brand.update({ where: { id: brand }, data: { classification: "UNVERIFIED", status: "PUBLISHED", findings: { create: { dimension: "INGREDIENT", finding: "TESTING_DOCUMENTED", summary: "x", evidenceId: source.id } } } });
+    expect(await publicationProblems("brand", brand)).toEqual([]);
+    expect((await transition(staff.EDITOR, "evidence", source.id, "unpublish")).message).toMatch(/taken offline/);
     expect((await db().brand.findUnique({ where: { id: brand } }))!.status).toBe("IN_REVIEW");
   });
   it("can require a second reviewer", async () => {

@@ -43,8 +43,11 @@ flowchart LR
 - **Publication** needs an editor and must pass the rules. Changing or deleting a source re-checks what depends on it and withdraws records that no longer qualify. `REQUIRE_SECOND_REVIEWER=true` makes a second person approve.
 - **Redaction:** staff edit a copy. Approval checks for leftover personal details and approves exactly the version on screen. Documents are rebuilt from page images with the black boxes burned in.
 - **Uploads:** type is judged by content, 25 MB and 60 pages at most, private until approved.
+- **Networks:** the public and admin containers share no network, and neither can find the other. The web container has no route out at all, so it cannot reach the host, its other services or the internet. A small forwarder (`gate`) passes local connections in. The tunnel container sits only on the public side. The database accepts connections from both and publishes no port.
+- **Keys:** the public container holds the key for form submissions and two limited database logins. It never holds the owner login or the key that protects staff two-step codes.
+- **Demonstration data:** in production the database itself refuses to show it, and the app refuses to publish it.
 - **Requests:** nonce-based Content Security Policy, origin checks, typed validation, rate limits in PostgreSQL.
-- **Privacy:** daily totals per page only. Do Not Track and Global Privacy Control are honored. Rate limiting uses a keyed hash that changes daily.
+- **Privacy:** daily totals per page only. Do Not Track and Global Privacy Control are honored. Cloudflare Web Analytics is optional, off by default and described on the privacy page when on. Rate limiting uses a keyed hash that changes daily.
 
 ## Decisions
 
@@ -54,7 +57,9 @@ flowchart LR
 
 ## Known limits
 
-- Without a trusted proxy header, all visitors share one rate limit. Behind a reverse proxy that sets `X-Forwarded-For`, set `TRUST_PROXY=true`.
+- Without a trusted proxy header, all visitors share one rate limit. Behind a reverse proxy that sets `X-Forwarded-For`, set `TRUST_PROXY=true`. `./hf tunnel` sets it for Cloudflare.
+- The public container can decrypt what visitors submit, though its database login cannot read those records back.
+- Cloudflare decrypts traffic to the public site. The admin area does not pass through it.
 - Someone with full control of the host can read everything, including the encryption key.
 - The redaction detector finds common patterns only. A person must read every line.
 - Accessibility is tested automatically and by keyboard. It has not had an independent audit or testing by people who use assistive technology.

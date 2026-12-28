@@ -14,7 +14,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       "content-length": String(data.length),
       "content-disposition": `${inline ? "inline" : "attachment"}; filename="${file.filename.replace(/[^\w.-]/g, "_")}"`,
       "x-content-type-options": "nosniff",
-      "cache-control": "public, max-age=3600",
+      // Never cached, so withdrawing a document takes effect at once.
+      "cache-control": "private, no-store",
     },
   });
 }

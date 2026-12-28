@@ -63,11 +63,17 @@ export default async function Edit({ params }: Props) {
           )}
           <div className="mt-5 flex flex-wrap items-start gap-3">
             {status === "DRAFT" && can(user.role, "content.write") && step("submit", "Submit for review")}
-            {(status === "IN_REVIEW" || status === "DRAFT") && publisher && step("approve", "Approve and publish", "", "Publish this record? Confirm that you have read it and checked its sources.")}
             {status === "PUBLISHED" && publisher && step("unpublish", "Return to draft", "btn-quiet", "Take this off the public site?")}
             {status !== "ARCHIVED" && publisher && step("archive", "Archive", "btn-quiet", "Archive this record? It will no longer be public.")}
             {status === "ARCHIVED" && publisher && step("restore", "Restore as draft")}
           </div>
+          {(status === "IN_REVIEW" || status === "DRAFT") && publisher && (
+            <div className="mt-6">
+              <ActionForm action={moveRecord.bind(null, r.key, id, "approve")} submit="Approve and publish" confirm="Publish this record?">
+                <div data-wrap><label className="flex gap-3"><input type="checkbox" name="checked" className="mt-1.5 h-4 w-4 shrink-0 accent-[var(--brand)]" /><span>I opened every source for this record myself, and each one supports what the record says.</span></label></div>
+              </ActionForm>
+            </div>
+          )}
           {status === "IN_REVIEW" && publisher && (
             <details className="mt-4"><summary className="link w-fit">Return to the author with a comment</summary>
               <div className="mt-3 max-w-xl"><ActionForm action={moveRecord.bind(null, r.key, id, "return")} submit="Return to draft" tone="btn-quiet"><label className="label" htmlFor="comment">What needs to change</label><textarea id="comment" name="comment" rows={3} className="field" /></ActionForm></div>

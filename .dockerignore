@@ -10,6 +10,7 @@ src/generated
 private-data
 data
 backups
+tunnel
 docs
 tests
 coverage

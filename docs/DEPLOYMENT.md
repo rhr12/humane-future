@@ -10,7 +10,7 @@ The project has its own Compose project (`humane-future`), database, networks an
 git clone https://github.com/rhr12/humane-future.git && cd humane-future
 ```
 
-**1. Look first.** This reads only. It lists other Compose projects and warns of clashes.
+**1. Look first.** This reads only. It lists other Compose projects, the HTTPS ports Tailscale already serves, and any clash.
 
 ```bash
 ./hf preflight
@@ -22,12 +22,22 @@ git clone https://github.com/rhr12/humane-future.git && cd humane-future
 ./hf setup
 ```
 
-Save `APP_SECRET` from that file in a password manager now. A backup is incomplete without it.
+Save `APP_SECRET` and `FORM_SECRET` from that file in a password manager now. A backup is incomplete without them.
 
 **3. Start.** The first build takes several minutes.
 
 ```bash
-./hf preflight && ./hf start
+./hf preflight
+```
+
+```bash
+./hf start
+```
+
+Then prove that the public and private sides are separate:
+
+```bash
+./hf check
 ```
 
 **4. Create your administrator.** Use a pseudonym. The password is shown once.
@@ -50,29 +60,27 @@ Members and districts change. Run `./hf legislators` again after each new Congre
 
 ## Open the admin area privately
 
-Both ports listen on `127.0.0.1` only. Reach the admin area through a private network with HTTPS. With Tailscale, first check what is already served:
+Both ports listen on `127.0.0.1` only. Reach the admin area through Tailscale, which adds HTTPS. HTTPS certificates must be enabled for your tailnet.
 
 ```bash
-tailscale serve status
+./hf tailscale
 ```
 
-Then publish the admin port **inside your tailnet**, on an HTTPS port that is not in the list:
+This reads the ports Tailscale already serves and prints the command to run, with a free port. It changes nothing itself. It starts at 9443 and never suggests 443 or 8443, because other self-hosted apps often use them. The command looks like this:
 
-```bash
-tailscale serve --bg --https=8443 http://127.0.0.1:3481
+```
+tailscale serve --bg --https=9443 http://127.0.0.1:3481
 ```
 
-Open `https://<machine>.<tailnet>.ts.net:8443/admin`, sign in, change the password and turn on two-step sign-in. To undo it:
+Compare before and after with `tailscale serve status`: every line that was there must still be there. Never run `tailscale serve reset`, which would remove your other services.
 
-```bash
-tailscale serve --https=8443 off
-```
+Open `https://<machine>.<your-tailnet-name>:9443/admin`, sign in, change the password and turn on two-step sign-in.
 
 Use `serve`, never `funnel`, for the admin port: Funnel puts it on the internet. Restrict who can reach it with Tailscale access rules.
 
 Without HTTPS the sign-in cookie is refused by some browsers, Safari included. To use plain `http://127.0.0.1:3481` on the computer itself, set `ADMIN_COOKIE_SECURE=false` and run `./hf start`.
 
-You can preview the public site privately in the same way, with port 3480 and another HTTPS port.
+You can preview the public site privately in the same way, with port 3480 and another free HTTPS port.
 
 ## Monitoring
 
@@ -108,16 +116,19 @@ This saves a backup, moves to that release, builds it and applies database chang
 
 This returns to the previous version. It asks whether to restore the backup made before the update. Say yes only if the release changed the database, because newer entries are lost.
 
-## Going public
+## Release checklist
 
-Nothing here makes the site public. When you decide to launch:
+Nothing above makes the site public. That takes the [Cloudflare Tunnel steps](CLOUDFLARE.md) and your typed approval. Before that:
 
-1. Review and publish real records. Demonstration data cannot appear in production.
-2. Read every policy page as the publisher, and get legal advice on claims about companies.
-3. Set `SITE_URL` to the public address, and `ALLOW_INDEXING=true` when search engines should find it.
-4. Put only port 3480 behind an HTTPS service that hides your home address, such as a tunnel. Do not forward router ports. If it sets `X-Forwarded-For`, set `TRUST_PROXY=true`.
-5. Confirm that `/admin` returns 404 at the public address.
-6. Register the domain with privacy protection, and use a project mailbox.
+- [ ] `./hf check` passes, and `./hf status` shows every service healthy.
+- [ ] Your other services still work, and `tailscale serve status` still lists them.
+- [ ] A backup was made, passed `./hf verify`, and a copy is on another device.
+- [ ] `APP_SECRET` and `FORM_SECRET` are in a password manager.
+- [ ] Your administrator account uses a pseudonym, a new password and two-step sign-in.
+- [ ] You opened every source of every record you published. Everything else is still in review.
+- [ ] You read every policy page as the publisher, and took legal advice on claims about companies.
+- [ ] `MAIL_FROM` is a project mailbox, not a personal one. The domain has registration privacy.
+- [ ] The router forwards no ports.
 
 ## Remove
 
@@ -125,4 +136,4 @@ Nothing here makes the site public. When you decide to launch:
 ./hf stop
 ```
 
-That keeps all data. The volumes `humane-future_db-data`, `humane-future_public-files` and `humane-future_private-files` hold it. Delete them only after checking a backup elsewhere.
+That keeps all data. If you served the admin area, run the `off` command that `./hf tailscale` printed. The volumes `humane-future_db-data`, `humane-future_public-files` and `humane-future_private-files` hold it. Delete them only after checking a backup elsewhere.
