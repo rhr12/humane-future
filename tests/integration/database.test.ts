@@ -1,0 +1,205 @@
+import { beforeAll, afterAll, describe, expect, it } from "vitest";
+import type { Role } from "@/generated/prisma/enums";
+import { importPack } from "@/lib/admin/import";
+import { publicationProblems } from "@/lib/admin/rules";
+import { remove, save, transition } from "@/lib/admin/service";
+import type { StaffUser } from "@/lib/auth/session";
+import { createBackup, listBackups, restoreBackup, verifyBackup } from "@/lib/backup";
+import { db, intakeDb, publicDb, resetConnections } from "@/lib/db";
+import { today } from "@/lib/format";
+import { tidy } from "@/lib/maintenance";
+import { allow } from "@/lib/rate-limit";
+import { appendFile } from "node:fs/promises";
+import { backupPath } from "@/lib/backup";
+
+const staff = {} as Record<Role, StaffUser>;
+const form = (o: Record<string, string | string[]>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(o)) for (const x of [v].flat()) f.append(k, x);
+  return f;
+};
+const stamp = async (model: "brand" | "evidence" | "investigation", id: string) => ((await (db()[model] as unknown as { findUnique(a: object): Promise<{ updatedAt: Date }> }).findUnique({ where: { id } })).updatedAt).toISOString();
+
+beforeAll(async () => {
+  for (const role of ["ADMIN", "EDITOR", "RESEARCHER", "VIEWER"] as const) {
+    const u = await db().user.create({ data: { username: role.toLowerCase(), displayName: role, passwordHash: "x", role } });
+    staff[role] = { id: u.id, username: u.username, displayName: u.displayName, role, totpEnabled: false };
+  }
+});
+afterAll(resetConnections);
+
+describe("what the public database role can reach", () => {
+  it("sees published records only, even without a filter", async () => {
+    await db().company.createMany({ data: [{ slug: "live", name: "Live", status: "PUBLISHED" }, { slug: "draft", name: "Draft" }, { slug: "review", name: "Review", status: "IN_REVIEW" }, { slug: "old", name: "Old", status: "ARCHIVED" }] });
+    expect((await publicDb().company.findMany()).map((c) => c.slug)).toEqual(["live"]);
+  });
+  it("cannot read private tables or change anything", async () => {
+    for (const q of [publicDb().user.findMany(), publicDb().correspondence.findMany(), publicDb().storedFile.findMany(), publicDb().subscriber.findMany(), publicDb().internalNote.findMany(), publicDb().company.deleteMany(), publicDb().company.updateMany({ data: { name: "x" } })]) await expect(q).rejects.toThrow(/denied/i);
+  });
+  it("cannot switch itself to demonstration data from another setting", async () => {
+    await db().company.create({ data: { slug: "demo", name: "Demo", status: "PUBLISHED", isDemo: true } });
+    expect(await publicDb().company.count({ where: { slug: "demo" } })).toBe(1); // APP_ENV=test shows demos
+    process.env.APP_ENV = "production";
+    await resetConnections();
+    expect(await publicDb().company.count({ where: { slug: "demo" } })).toBe(0);
+    process.env.APP_ENV = "test";
+    await resetConnections();
+  });
+});
+
+describe("what the form role can reach", () => {
+  it("can add messages but not read them back", async () => {
+    await intakeDb().inboundMessage.createMany({ data: [{ topic: "General", contentEncrypted: "sealed" }] });
+    await expect(intakeDb().inboundMessage.findMany()).rejects.toThrow(/denied/i);
+    await expect(intakeDb().subscriber.findMany()).rejects.toThrow(/denied/i);
+    await expect(intakeDb().user.findMany()).rejects.toThrow(/denied/i);
+  });
+  it("counts attempts atomically", async () => {
+    const results = await Promise.all(Array.from({ length: 12 }, () => allow(intakeDb(), "t:burst", 5, 60)));
+    expect(results.filter(Boolean)).toHaveLength(5);
+  });
+});
+
+describe("audit log", () => {
+  it("cannot be edited or erased, even by the owner role", async () => {
+    await db().auditLog.create({ data: { actorName: "t", action: "test" } });
+    await expect(db().auditLog.deleteMany()).rejects.toThrow();
+    await expect(db().auditLog.updateMany({ data: { action: "x" } })).rejects.toThrow();
+    await expect(db().$executeRaw`TRUNCATE internal."AuditLog"`).rejects.toThrow();
+  });
+});
+
+describe("publishing", () => {
+  let brand: string;
+  it("enforces roles on the server", async () => {
+    await expect(save(staff.VIEWER, "brands", null, form({ name: "X" }))).rejects.toThrow(/permission/);
+    const r = await save(staff.RESEARCHER, "brands", null, form({ name: "Test Brand", categories: "SKINCARE", classification: "UNVERIFIED", veganStatus: "UNKNOWN" }));
+    brand = r.id!;
+    expect(await db().brand.findUnique({ where: { id: brand } })).toMatchObject({ slug: "test-brand", status: "DRAFT" });
+    await expect(transition(staff.RESEARCHER, "brands", brand, "approve")).rejects.toThrow(/permission/);
+  });
+  it("refuses a brand without a justification and a verification date", async () => {
+    expect((await transition(staff.EDITOR, "brands", brand, "approve")).message).toMatch(/justification.*verified/s);
+    expect((await db().brand.findUnique({ where: { id: brand } }))!.status).toBe("DRAFT");
+  });
+  it("needs primary evidence for “confirmed animal testing” and a certification for “verified”", async () => {
+    const ready = { classificationJustification: "A justification that is long enough.", lastVerifiedAt: today() };
+    await db().brand.update({ where: { id: brand }, data: { ...ready, classification: "CONFIRMED_TESTING" } });
+    expect(await publicationProblems("brand", brand)).toHaveLength(2);
+    await db().brand.update({ where: { id: brand }, data: { classification: "VERIFIED_CRUELTY_FREE" } });
+    expect((await publicationProblems("brand", brand)).join()).toMatch(/certification/);
+    await db().brand.update({ where: { id: brand }, data: { classification: "UNVERIFIED" } });
+    expect(await publicationProblems("brand", brand)).toEqual([]);
+  });
+  it("records the decision, and stops researchers from editing live records or their parts", async () => {
+    expect((await transition(staff.EDITOR, "brands", brand, "approve")).id).toBe(brand);
+    expect(await publicDb().brand.count({ where: { id: brand } })).toBe(1);
+    expect(await db().reviewDecision.count({ where: { entityId: brand, action: "APPROVED", userId: staff.EDITOR.id } })).toBe(1);
+    await expect(save(staff.RESEARCHER, "brands", brand, form({ name: "X" , categories: "SKINCARE", classification: "UNVERIFIED", veganStatus: "UNKNOWN" }))).rejects.toThrow(/live/);
+    await expect(save(staff.RESEARCHER, "findings", null, form({ parentId: brand, dimension: "INGREDIENT", finding: "UNDOCUMENTED", summary: "x" }))).rejects.toThrow(/live/);
+  });
+  it("detects two people editing at once", async () => {
+    const r = await save(staff.EDITOR, "brands", brand, form({ updatedAt: "2020-01-01T00:00:00.000Z", name: "Test Brand", categories: "SKINCARE", classification: "UNVERIFIED", veganStatus: "UNKNOWN" }));
+    expect(r.message).toMatch(/Someone else/);
+  });
+  it("logs a public update when a live classification changes, and takes down records that break the rules", async () => {
+    const base = { name: "Test Brand", categories: "SKINCARE", veganStatus: "UNKNOWN", classificationJustification: "A justification that is long enough.", lastVerifiedAt: "2026-12-01" };
+    await db().corporateStatement.create({ data: { brandId: brand, text: "We never test.", sourceUrl: "https://example.org" } });
+    expect((await save(staff.EDITOR, "brands", brand, form({ ...base, classification: "CLAIMS_CRUELTY_FREE", updatedAt: await stamp("brand", brand) }))).message).toBeUndefined();
+    expect(await publicDb().correction.count({ where: { brandId: brand, kind: "UPDATE" } })).toBe(1);
+    const broken = await save(staff.EDITOR, "brands", brand, form({ ...base, classification: "VERIFIED_CRUELTY_FREE", updatedAt: await stamp("brand", brand) }));
+    expect(broken.message).toMatch(/taken offline/);
+    expect(await publicDb().brand.count({ where: { id: brand } })).toBe(0);
+  });
+  it("takes a page down when the source it depends on is removed", async () => {
+    const source = await db().evidence.create({ data: { slug: "s", title: "Filing", author: "Agency", summary: "x", category: "REGULATORY_DOCUMENT", nature: "OFFICIAL_RECORD", sourceUrl: "https://example.org", verifiedAt: today(), status: "PUBLISHED" } });
+    await db().brand.update({ where: { id: brand }, data: { classification: "CONFIRMED_TESTING", status: "PUBLISHED", evidence: { connect: { id: source.id } }, findings: { create: { dimension: "INGREDIENT", finding: "TESTING_DOCUMENTED", summary: "x", evidenceId: source.id } } } });
+    expect(await publicationProblems("brand", brand)).toEqual([]);
+    expect(await remove(staff.EDITOR, "evidence", source.id)).toMatch(/taken offline/);
+    expect((await db().brand.findUnique({ where: { id: brand } }))!.status).toBe("IN_REVIEW");
+  });
+  it("can require a second reviewer", async () => {
+    process.env.REQUIRE_SECOND_REVIEWER = "true";
+    const c = (await save(staff.EDITOR, "companies", null, form({ name: "Second" }))).id!;
+    expect((await transition(staff.EDITOR, "companies", c, "approve")).message).toMatch(/Submit/);
+    await transition(staff.EDITOR, "companies", c, "submit");
+    expect((await transition(staff.EDITOR, "companies", c, "approve")).message).toMatch(/other than/);
+    expect((await transition(staff.ADMIN, "companies", c, "approve")).id).toBe(c);
+    delete process.env.REQUIRE_SECOND_REVIEWER;
+  });
+});
+
+describe("correspondence", () => {
+  it("updates the counters and never exposes the original", async () => {
+    const inv = (await save(staff.RESEARCHER, "investigations", null, form({ title: "Inquiry", summary: "x", stage: "INQUIRY_SENT" }))).id!;
+    const msg = (o: object) => form({ investigationId: inv, channel: "EMAIL", subject: "Hello", body: "Private text", ...o });
+    await save(staff.RESEARCHER, "correspondence", null, msg({ direction: "OUTBOUND", kind: "INQUIRY", occurredAt: "2026-01-01" }));
+    await save(staff.RESEARCHER, "correspondence", null, msg({ direction: "INBOUND", kind: "SUBSTANTIVE_REPLY", occurredAt: "2026-01-15" }));
+    expect(await db().investigation.findUnique({ where: { id: inv } })).toMatchObject({ responseStatus: "SUBSTANTIVE_RESPONSE", inquiryCount: 1, responseDays: 14 });
+    await db().investigation.update({ where: { id: inv }, data: { status: "PUBLISHED" } });
+    expect(await publicDb().publicCorrespondence.count()).toBe(0);
+  });
+});
+
+describe("research packs", () => {
+  const pack = { companies: [{ slug: "p", name: "P" }], brands: [{ slug: "pb", name: "PB", categories: ["SKINCARE"], companyId: "p", findings: [{ dimension: "INGREDIENT", summary: "x" }] }] };
+  it("import for review only, and only once", async () => {
+    expect(await importPack(pack)).toMatchObject({ brands: { added: 1 } });
+    expect(await importPack(pack)).toMatchObject({ brands: { added: 0, skipped: 1 } });
+    expect(await db().brand.findUnique({ where: { slug: "pb" }, include: { findings: true, company: true } })).toMatchObject({ status: "IN_REVIEW", company: { slug: "p" }, findings: [{ finding: "UNDOCUMENTED" }] });
+  });
+  it("refuse attempts to publish or set hidden fields", async () => {
+    await expect(importPack({ companies: [{ name: "Q", status: "PUBLISHED" }] })).rejects.toThrow(/unknown field status/);
+    await expect(importPack({ users: [{ name: "Q" }] })).rejects.toThrow(/Unknown section/);
+  });
+});
+
+describe("retention", () => {
+  it("deletes what the privacy page promises, and nothing else", async () => {
+    const ago = (d: number) => new Date(Date.now() - d * 86_400_000);
+    const sub = (n: number, state: "PENDING" | "CONFIRMED", createdAt: Date) => ({ emailHash: `h${n}`, emailEncrypted: "x", tokenHash: `t${n}`, state, createdAt });
+    await db().subscriber.createMany({ data: [sub(1, "PENDING", ago(31)), sub(2, "PENDING", ago(3)), sub(3, "CONFIRMED", ago(400))] });
+    await db().inboundMessage.createMany({ data: [{ topic: "old", contentEncrypted: "x", handledAt: ago(366) }, { topic: "open", contentEncrypted: "x", createdAt: ago(800) }] });
+    await tidy();
+    expect((await db().subscriber.findMany({ orderBy: { emailHash: "asc" } })).map((s) => s.emailHash)).toEqual(["h2", "h3"]);
+    expect(await db().inboundMessage.count({ where: { topic: "old" } })).toBe(0);
+    expect(await db().inboundMessage.count({ where: { topic: "open" } })).toBe(1);
+  });
+});
+
+describe("backups", () => {
+  it("restore the earlier state, keep the protections, and save what was there", async () => {
+    await db().company.create({ data: { slug: "keep", name: "Keep", status: "PUBLISHED" } });
+    const name = await createBackup("manual");
+    await db().company.delete({ where: { slug: "keep" } });
+    await db().company.create({ data: { slug: "later", name: "Later" } });
+    const safety = await restoreBackup(name);
+    expect(await db().company.count({ where: { slug: "keep" } })).toBe(1);
+    expect(await db().company.count({ where: { slug: "later" } })).toBe(0);
+    expect((await listBackups()).map((b) => b.name)).toContain(safety);
+    expect(await publicDb().company.count({ where: { slug: "draft" } })).toBe(0);
+    await expect(publicDb().user.findMany()).rejects.toThrow(/denied/i);
+    await expect(db().auditLog.deleteMany()).rejects.toThrow();
+  });
+  it("refuse damaged files and odd names", async () => {
+    const [b] = await listBackups();
+    await appendFile(backupPath(b!.name), "x");
+    await expect(verifyBackup(b!.name)).rejects.toThrow(/damaged/);
+    expect(() => backupPath("../../etc/passwd")).toThrow();
+  });
+});
+
+describe("file archives", () => {
+  it("bring back uploaded files that were lost", async () => {
+    const { archiveFiles, restoreFiles, verifyFiles } = await import("@/lib/backup");
+    const { readStored, removeStored, writeStored } = await import("@/lib/storage");
+    await writeStored("private", "original.pdf", Buffer.from("one"));
+    const name = await createBackup("manual");
+    expect(await verifyFiles(name)).toBe(false);
+    await archiveFiles(name);
+    await removeStored("private", "original.pdf");
+    expect(await verifyFiles(name)).toBe(true);
+    await restoreFiles(name);
+    expect((await readStored("private", "original.pdf")).toString()).toBe("one");
+  });
+});
