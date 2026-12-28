@@ -211,3 +211,18 @@ export function thirdParties(cloudflare: boolean, analytics: boolean) {
   if (analytics) out.push("We also use Cloudflare Web Analytics to see which pages are read and how fast they load. It sets no cookies and builds no profile of you. We do not load it on the contact, newsletter, search, representative or student pages, or if your browser sends a Do Not Track or Global Privacy Control signal.");
   return out.join("\n\n");
 }
+
+/** The static site collects less, so its privacy page says something different. */
+export function forStaticSite(body: string, analytics: boolean) {
+  const replace: [RegExp, string][] = [
+    [/We count page views as daily totals[^]*?expires within hours\./, analytics ? "This site has no server of its own that records visits. Our web host, Cloudflare, handles every request as described above." : "We do not count visits. This site has no server of its own that records them. Our web host, Cloudflare, handles every request as described above."],
+    [/(## Newsletter\n\n)[^\n]+/, "$1Email news is not available yet, so we collect no addresses for it. You can follow the [RSS feed](/feed.xml) without giving us any information."],
+    [/## Contact form\n\n[^\n]+/, "## Email\n\nThis site cannot receive messages by itself. If you write to our project mailbox, our email providers and authorized staff handle your address and your message. We delete them within 12 months of dealing with them."],
+    [/When you look up your representatives[^\n]+/, "When you look up your representatives, your browser downloads the list for your state. Your county stays in your browser. Search words and filters are applied in your browser too, but they appear in the page address, which our web host can see."],
+    [/ The newsletter is for people aged 13 or older\./, ""],
+    [/through the \[contact form\]/, "through our [contact page]"],
+    [/Use the \[contact form\]/, "Use our [contact page]"],
+    [/- Search and filters work without JavaScript\./, "- Every published record can be read without JavaScript. Search and filters need it."],
+  ];
+  return replace.reduce((text, [from, to]) => text.replace(from, to), body);
+}

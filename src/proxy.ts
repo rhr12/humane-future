@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
+import { STATIC } from "@/lib/static-site";
 
 /**
  * Cloudflare Web Analytics loads only on ordinary reading pages: never where the address or
@@ -42,6 +43,13 @@ export function proxy(request: NextRequest) {
     }
   }
   const analytics = countsVisit(request);
+
+  if (STATIC) {
+    // Pages are being saved as files. The exporter writes their security policy itself.
+    const headers = new Headers(request.headers);
+    headers.set("x-hf-analytics", analytics ? "1" : "0");
+    return NextResponse.next({ request: { headers } });
+  }
 
   const nonce = btoa(crypto.randomUUID());
   const insights = analytics ? " https://cloudflareinsights.com" : "";

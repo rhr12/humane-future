@@ -6,6 +6,7 @@ import { Mark } from "@/components/logo";
 import { publicDb } from "@/lib/db";
 import { formatNumber } from "@/lib/format";
 import { ARTICLE_TYPE, CATEGORY, RESPONSE } from "@/lib/labels";
+import { STATIC } from "@/lib/static-site";
 
 export default async function Home() {
   const db = publicDb();
@@ -173,7 +174,7 @@ export default async function Home() {
       <section aria-labelledby="newsletter" className="wrap grid gap-8 pt-16 md:pt-20 lg:grid-cols-2 lg:gap-20">
         <div>
           <h2 id="newsletter" className="title">News, only when there is some</h2>
-          <p className="mt-4 max-w-[50ch] text-muted">An occasional email about new investigations and corrections. Your address is encrypted, never shared, and deleted when you unsubscribe. Our emails contain no tracking pixels.</p>
+          <p className="mt-4 max-w-[50ch] text-muted">{STATIC ? "New investigations and corrections, as we publish them." : "An occasional email about new investigations and corrections. Your address is encrypted, never shared, and deleted when you unsubscribe. Our emails contain no tracking pixels."}</p>
         </div>
         <NewsletterForm />
       </section>

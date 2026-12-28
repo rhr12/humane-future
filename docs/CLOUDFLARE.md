@@ -1,4 +1,6 @@
-# Going public with Cloudflare Tunnel
+# Alternative: Cloudflare Tunnel
+
+> The default is [Cloudflare Pages](CLOUDFLARE-PAGES.md), which keeps visitors away from this computer altogether. Use the tunnel only if you want the contact form and newsletter sign-up to work and accept that visitors' requests then reach a container here. First set `HOSTING=tunnel` in `production.env`. Until you do, the commands below refuse to run. Never use both for one domain.
 
 The tunnel connects outward from this computer to Cloudflare. No router port is opened and your home address is not published in DNS. The examples use `ourhumanefuture.org`; use your own domain.
 

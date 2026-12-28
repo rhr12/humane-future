@@ -17,6 +17,7 @@
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "tsx tests/e2e/setup.ts && playwright test",
+    "test:static": "scripts/static/test-build.sh && playwright test --config playwright.static.config.ts",
     "check:secrets": "node scripts/check-sensitive.mjs",
     "check:links": "node scripts/check-links.mjs",
     "db:generate": "prisma generate",

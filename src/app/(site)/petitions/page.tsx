@@ -4,6 +4,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { publicDb } from "@/lib/db";
 import { formatNumber, one, oneOf, plural, type Params } from "@/lib/format";
 import { CAMPAIGN_STATUS, labelsOf } from "@/lib/labels";
+import { facets, STATIC } from "@/lib/static-site";
+import { StaticList } from "@/static/list";
 
 export const metadata: Metadata = { title: "Petition directory", description: "Petitions and action alerts from established animal protection organizations, with links to the official pages." };
 
@@ -18,11 +20,11 @@ export default async function Petitions({ searchParams }: { searchParams: Promis
       <PageHeader title="Petition directory" image={{ src: "/images/fox-sleeping.jpg", alt: "A red fox asleep, curled up with its tail around it", position: "60% 50%" }}><p>We link to the organizer’s own page. You sign there, once, for yourself. We never sign or submit anything for you.</p></PageHeader>
       <div className="wrap py-10">
         <Filters action="/petitions" q={q} searchLabel="Topic, organizer or place" filters={[{ name: "status", label: "Status", options: labelsOf(CAMPAIGN_STATUS), value: status }]} />
-        <p className="py-5 text-muted" role="status">{plural(rows.length, "petition")} found</p>
+        <p className="py-5 text-muted" role="status" data-count="">{plural(rows.length, "petition")} found</p>
         {rows.length ? (
           <ul className="rule-list">
             {rows.map((x) => (
-              <li key={x.id} id={x.slug} className="grid gap-x-12 gap-y-5 py-8 lg:grid-cols-[1.600fr_1fr]">
+              <li key={x.id} id={x.slug} {...facets([x.title, x.organizer, x.description, x.eligibility], { status: x.campaignStatus })} className="grid gap-x-12 gap-y-5 py-8 lg:grid-cols-[1.600fr_1fr]">
                 <div>
                   <Status tone={CAMPAIGN_STATUS[x.campaignStatus].tone}>{CAMPAIGN_STATUS[x.campaignStatus].label}</Status>
                   <h2 className="mt-1.5 text-[1.650rem]">{x.title} <DemoTag show={x.isDemo} /></h2>
@@ -44,6 +46,7 @@ export default async function Petitions({ searchParams }: { searchParams: Promis
             ))}
           </ul>
         ) : <Empty title={q || status ? "No petitions match those filters." : "No petitions are listed right now."} />}
+        {STATIC && rows.length > 0 && <StaticList noun="petition" empty="No petitions match those filters." />}
       </div>
     </>
   );

@@ -5,9 +5,11 @@ import type { Prisma } from "@/generated/prisma/client";
 import { publicDb } from "@/lib/db";
 import { one, oneOf, pageOf, plural, type Params } from "@/lib/format";
 import { labelsOf, RESPONSE, STAGE } from "@/lib/labels";
+import { facets, listSize, STATIC } from "@/lib/static-site";
+import { StaticList } from "@/static/list";
 
 export const metadata: Metadata = { title: "Corporate accountability tracker", description: "Which companies we have contacted about animal testing, what they answered, and what remains open." };
-const SIZE = 20;
+const SIZE = listSize(20);
 
 export default async function Tracker({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
@@ -16,7 +18,7 @@ export default async function Tracker({ searchParams }: { searchParams: Promise<
   const where: Prisma.InvestigationWhereInput = { stage, responseStatus: response, ...(q && { OR: [{ title: contains }, { summary: contains }, { company: { name: contains } }, { brands: { some: { name: contains } } }] }) };
   const [total, rows] = await Promise.all([
     publicDb().investigation.count({ where }),
-    publicDb().investigation.findMany({ where, orderBy: { updatedAt: "desc" }, skip: (page - 1) * SIZE, take: SIZE, include: { company: true, questions: true } }),
+    publicDb().investigation.findMany({ where, orderBy: { updatedAt: "desc" }, skip: (page - 1) * SIZE, take: SIZE, include: { company: true, questions: true, brands: true } }),
   ]);
   return (
     <>
@@ -28,14 +30,14 @@ export default async function Tracker({ searchParams }: { searchParams: Promise<
           { name: "stage", label: "Investigation status", options: labelsOf(STAGE), value: stage },
           { name: "response", label: "Company response", options: labelsOf(RESPONSE), value: response },
         ]} />
-        <p className="py-5 text-muted" role="status">{plural(total, "investigation")} found</p>
+        <p className="py-5 text-muted" role="status" data-count="">{plural(total, "investigation")} found</p>
         {rows.length ? (
-          <div className="scroll-x" tabIndex={0} role="region" aria-label="Investigations">
+          <div className="scroll-x" data-when-any="" tabIndex={0} role="region" aria-label="Investigations">
             <table className="table min-w-[58rem]">
               <thead><tr><th>Investigation</th><th>Status</th><th>Response</th><th>First contact</th><th>Inquiries</th><th>Response time</th><th>Answered</th></tr></thead>
               <tbody>
                 {rows.map((i) => (
-                  <tr key={i.id}>
+                  <tr key={i.id} {...facets([i.title, i.summary, i.company?.name, ...i.brands.map((b) => b.name)], { stage: i.stage, response: i.responseStatus })}>
                     <th scope="row" className="max-w-[24rem]"><Link className="link font-serif text-[1.250rem] font-normal leading-tight" href={`/accountability/${i.slug}`}>{i.title}</Link> <DemoTag show={i.isDemo} /><span className="hint block font-normal">{i.company?.name}</span></th>
                     <td>{STAGE[i.stage]}</td>
                     <td><Status tone={RESPONSE[i.responseStatus].tone}>{RESPONSE[i.responseStatus].label}</Status></td>
@@ -49,6 +51,7 @@ export default async function Tracker({ searchParams }: { searchParams: Promise<
             </table>
           </div>
         ) : <Empty title={q || stage || response ? "No investigations match those filters." : "No investigations have been published yet."} />}
+        {STATIC && rows.length > 0 && <StaticList noun="investigation" size={20} empty="No investigations match those filters." />}
         <Pagination page={page} pages={Math.ceil(total / SIZE)} params={{ q, stage, response }} />
       </div>
     </>

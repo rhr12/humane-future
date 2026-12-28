@@ -3,7 +3,7 @@ import { readStored } from "@/lib/storage";
 
 /** Sanitized public copies only: row-level security hides files not linked to published evidence. */
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
-  const file = await publicDb().publicFile.findUnique({ where: { id: (await params).id } });
+  const file = await publicDb().publicFile.findUnique({ where: { id: (await params).id.replace(/\.\w{2,4}$/, "") } });
   if (!file) return new Response("Not found", { status: 404 });
   const data = await readStored("public", file.storageName).catch(() => null);
   if (!data) return new Response("Not found", { status: 404 });

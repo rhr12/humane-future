@@ -1,10 +1,7 @@
 import { z } from "zod";
+import { TOPICS } from "./topics";
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter an email address like name@example.org."));
-export const TOPICS = {
-  general: "General question", correction: "Correction or update", "company-response": "Company response",
-  "suggest-brand": "Suggest a brand to research", accessibility: "Accessibility problem", privacy: "Privacy request",
-} as const;
 export const contactSchema = z.object({
   topic: z.enum(Object.keys(TOPICS) as [keyof typeof TOPICS, ...(keyof typeof TOPICS)[]], "Choose a topic."),
   email: z.union([z.literal(""), emailSchema]),

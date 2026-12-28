@@ -13,7 +13,7 @@ const git = (...args) => execFileSync("git", args, { maxBuffer: 200_000_000 });
 const staged = process.argv.includes("--staged");
 const files = git(...(staged ? ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"] : ["ls-files", "-z"])).toString().split("\0").filter(Boolean);
 
-const FORBIDDEN_PATHS = /^(private-data|backups|data|tunnel)\/|(^|\/)(production\.env|\.env(\.(?!example$)[^/]+)?|id_(rsa|ed25519)[^/]*|.*\.(pem|key|p12|pfx|dump|sqlite|bak|sql\.gz))$/i;
+const FORBIDDEN_PATHS = /^(private-data|backups|data|tunnel|site)\/|(^|\/)(production\.env|\.env(\.(?!example$)[^/]+)?|id_(rsa|ed25519)[^/]*|.*\.(pem|key|p12|pfx|dump|sqlite|bak|sql\.gz))$/i;
 const RULES = [
   ["private key", /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/],
   ["cloud or service key", /\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{40,}|sk-[A-Za-z0-9_-]{24,}|xox[abprs]-[\w-]{10,}|AIza[\w-]{35}|tskey-[\w-]{10,})\b/],

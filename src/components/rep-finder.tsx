@@ -3,11 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
-export function PlacePicker({ states, state, counties, county }: { states: [string, string][]; state?: string; counties: [string, string][]; county?: string }) {
+export function PlacePicker({ states, state, counties, county, onChoose, busy }: { states: [string, string][]; state?: string; counties: [string, string][]; county?: string; onChoose?: (state: string, county?: string) => void; busy?: boolean }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
-  const go = (s: string, c?: string) =>
-    start(() => router.replace(`/reach-out?${new URLSearchParams({ ...(s && { state: s }), ...(c && { county: c }) })}#representatives`, { scroll: false }));
+  const [moving, start] = useTransition();
+  const pending = busy ?? moving;
+  const go = onChoose ?? ((s: string, c?: string) =>
+    start(() => router.replace(`/reach-out?${new URLSearchParams({ ...(s && { state: s }), ...(c && { county: c }) })}#representatives`, { scroll: false })));
   return (
     <form action="/reach-out#representatives" method="get" className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]" aria-busy={pending}>
       <div>

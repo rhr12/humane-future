@@ -14,6 +14,7 @@
 | Alternatives | Product filters and side-by-side comparison with dated prices |
 | Admin | All items in the project brief, including analytics, roles, audit log, exports, backup and restore |
 | Quality | WCAG 2.2 AA automated checks in both themes, keyboard use, phone and tablet layouts, SEO, sitemap |
+| Public hosting | Static export to Cloudflare Pages with search, filters and tools, leak checks, preview, typed approval and removal of old versions |
 | Operations | ARM64 and x86-64 containers, health checks, daily backups, update and rollback |
 
 ## Not finished
@@ -25,6 +26,7 @@
 | Legal review | Needed before publishing claims about companies |
 | State legislators | The lookup covers the U.S. Congress only |
 | Exact district by street address | Many counties cross districts. The page lists each possible representative and links to the official House lookup |
+| Newsletter sign-up and contact form on Cloudflare Pages | They need a [separate backend](CLOUDFLARE-PAGES.md#features-that-need-a-separate-backend). They work when a server runs the site |
 | Newsletter sending | Sign-up, confirmation and removal work. Issues are sent from your own mail tool |
 | Automatic source monitoring | Overdue records are flagged. The system does not watch websites for changes |
 | Other languages | Interface text is English only |

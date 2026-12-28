@@ -118,13 +118,14 @@ This returns to the previous version. It asks whether to restore the backup made
 
 ## Release checklist
 
-Nothing above makes the site public. That takes the [Cloudflare Tunnel steps](CLOUDFLARE.md) and your typed approval. Before that:
+Nothing above makes the site public. That takes the [Cloudflare Pages steps](CLOUDFLARE-PAGES.md) and your typed approval. Before that:
 
 - [ ] `./hf check` passes, and `./hf status` shows every service healthy.
 - [ ] Your other services still work, and `tailscale serve status` still lists them.
 - [ ] A backup was made, passed `./hf verify`, and a copy is on another device.
 - [ ] `APP_SECRET` and `FORM_SECRET` are in a password manager.
 - [ ] Your administrator account uses a pseudonym, a new password and two-step sign-in.
+- [ ] You read the preview, and its access policy is on.
 - [ ] You opened every source of every record you published. Everything else is still in review.
 - [ ] You read every policy page as the publisher, and took legal advice on claims about companies.
 - [ ] `MAIL_FROM` is a project mailbox, not a personal one. The domain has registration privacy.

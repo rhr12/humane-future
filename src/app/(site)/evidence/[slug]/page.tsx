@@ -5,6 +5,7 @@ import { cache } from "react";
 import { Checked, Crumbs, DateText, DemoTag, External, Facts, Status } from "@/components/ui";
 import { publicDb } from "@/lib/db";
 import { EVIDENCE_CATEGORY, NATURE } from "@/lib/labels";
+import { fileHref } from "@/lib/static-site";
 
 type Props = { params: Promise<{ slug: string }> };
 const load = cache((slug: string) => publicDb().evidence.findUnique({ where: { slug }, include: { brands: true, investigations: true, articles: true, file: true } }));
@@ -31,7 +32,7 @@ export default async function EvidencePage({ params }: Props) {
           <p className="mt-3 hint">{NATURE[e.nature].help}</p>
           <div className="mt-7 flex flex-wrap gap-3">
             {e.sourceUrl && <External href={e.sourceUrl} className="btn">Read the original source</External>}
-            {e.file && <a className="btn btn-quiet" href={`/files/${e.file.id}`}>Download document</a>}
+            {e.file && <a className="btn btn-quiet" href={fileHref(e.file)}>Download document</a>}
           </div>
           {e.file && <p className="hint mt-3">{e.file.description}</p>}
         </div>

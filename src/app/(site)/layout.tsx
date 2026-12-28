@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Beacon, MobileMenu, NavLinks, ThemeToggle } from "@/components/client";
 import { Mark, Wordmark } from "@/components/logo";
 import { env } from "@/lib/env";
+import { STATIC } from "@/lib/static-site";
 
 const FOOTER: [string, [string, string][]][] = [
   ["Research", [["/brands", "Brand database"], ["/accountability", "Accountability tracker"], ["/evidence", "Evidence library"], ["/alternatives", "Cruelty-free alternatives"], ["/news", "News and investigations"]]],
@@ -61,10 +62,11 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           </div>
         </div>
       </footer>
-      <Beacon />
+      {!STATIC && <Beacon />}
       {/* "spa": false keeps it from following later clicks, some of which lead to pages it must not see. */}
+      {analytics && STATIC && <script src="/analytics.js" defer data-token={analytics} data-host={new URL(env.siteUrl).hostname} />}
       {/* eslint-disable-next-line @next/next/no-sync-scripts -- module scripts never block the page */}
-      {analytics && <script type="module" nonce={h.get("x-nonce") ?? undefined} src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: analytics, spa: false })} />}
+      {analytics && !STATIC && <script type="module" nonce={h.get("x-nonce") ?? undefined} src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: analytics, spa: false })} />}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { TemplateComposer } from "@/components/forms";
+import { TemplateComposer } from "@/components/composer";
 import { Crumbs, Empty, PageHeader } from "@/components/ui";
 import { publicDb } from "@/lib/db";
 import { one, type Params } from "@/lib/format";

@@ -46,6 +46,23 @@ USER node
 EXPOSE 3000
 CMD ["node", "server.js"]
 
+# The public site as plain files. Everything that belongs to the admin area is deleted
+# before this build starts, so none of it can be in the result.
+FROM deps AS static-build
+COPY . .
+RUN npx prisma generate && node scripts/static/prepare-tree.mjs && NEXT_PUBLIC_STATIC_SITE=1 npx next build
+
+FROM ${NODE_IMAGE} AS exporter
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 SITE_MODE=public DATA_DIR=/data
+COPY --from=static-build --chown=node:node /app/.next/standalone ./
+COPY --from=static-build --chown=node:node /app/.next/static ./.next/static
+COPY --from=static-build --chown=node:node /app/scripts/static/export.mjs ./export.mjs
+COPY --chown=node:node public ./public
+RUN mkdir -p /data/public .next/cache && chown -R node:node /data .next/cache
+USER node
+CMD ["node", "export.mjs", "/site/build"]
+
 # The public site: no database client, no PDF tools, no private files.
 FROM ${NODE_IMAGE} AS web
 WORKDIR /app

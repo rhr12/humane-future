@@ -178,3 +178,6 @@
   header, footer, .no-print { display: none !important; }
   body { background: #fff; color: #000; }
 }
+
+/* Static site: rows stay hidden for the moment it takes to apply filters from the address. */
+html[data-filtering] [data-q] { visibility: hidden; }

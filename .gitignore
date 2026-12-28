@@ -16,6 +16,9 @@ production.env
 *.env.local
 /.hf-state
 /tunnel/
+/site/
+/.site-state/
+.wrangler/
 cert.pem
 !.env.example
 *.pem

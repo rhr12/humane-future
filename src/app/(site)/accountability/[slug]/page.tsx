@@ -7,6 +7,7 @@ import { ClassificationMark, Crumbs, DateText, DemoTag, Facts, Section, Status }
 import { publicDb } from "@/lib/db";
 import { plural } from "@/lib/format";
 import { CORRECTION_KIND, MESSAGE_KIND, NATURE, QUESTION, RESPONSE, STAGE } from "@/lib/labels";
+import { fileHref } from "@/lib/static-site";
 
 type Props = { params: Promise<{ slug: string }> };
 const load = cache((slug: string) =>
@@ -92,7 +93,7 @@ export default async function InvestigationPage({ params }: Props) {
         </Section>
         <Section title="Supporting documents" id="documents">
           {i.evidence.length ? (
-            <ul className="rule-list">{i.evidence.map((e) => <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1 py-4"><span><Link className="link" href={`/evidence/${e.slug}`}>{e.title}</Link>{e.file && <> (<a className="link" href={`/files/${e.file.id}`}>download</a>)</>}</span><Status tone={NATURE[e.nature].tone}>{NATURE[e.nature].label}</Status></li>)}</ul>
+            <ul className="rule-list">{i.evidence.map((e) => <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1 py-4"><span><Link className="link" href={`/evidence/${e.slug}`}>{e.title}</Link>{e.file && <> (<a className="link" href={fileHref(e.file)}>download</a>)</>}</span><Status tone={NATURE[e.nature].tone}>{NATURE[e.nature].label}</Status></li>)}</ul>
           ) : <p className="text-muted">No documents are linked yet.</p>}
         </Section>
         {i.brands.length > 0 && <Section title="Brands involved"><ul className="rule-list">{i.brands.map((b) => <li key={b.id} className="flex flex-wrap justify-between gap-3 py-4"><Link className="link" href={`/brands/${b.slug}`}>{b.name}</Link><ClassificationMark value={b.classification} /></li>)}</ul></Section>}

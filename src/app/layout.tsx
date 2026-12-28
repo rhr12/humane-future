@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { env } from "@/lib/env";
 import "./globals.css";
+import { STATIC } from "@/lib/static-site";
 
 const newsreader = localFont({
   src: [
@@ -44,7 +45,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <script
           nonce={nonce}
           suppressHydrationWarning
-          dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem("hf-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}` }}
+          dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem("hf-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}${STATIC ? "if(location.search)document.documentElement.dataset.filtering=1" : ""}` }}
         />
       </head>
       <body>{children}</body>

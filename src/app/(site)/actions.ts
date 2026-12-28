@@ -4,7 +4,8 @@ import { encrypt, keyedHash, randomToken, sha256 } from "@/lib/crypto";
 import { intakeDb } from "@/lib/db";
 import { env } from "@/lib/env";
 import { allow, callerKey } from "@/lib/rate-limit";
-import { contactSchema, emailSchema, fieldErrors, TOPICS, type FormState } from "@/lib/validation";
+import { contactSchema, emailSchema, fieldErrors, type FormState } from "@/lib/validation";
+import { TOPICS } from "@/lib/topics";
 
 const BUSY: FormState = { message: "Too many attempts from your connection. Please try again in an hour." };
 const SUBSCRIBED: FormState = {

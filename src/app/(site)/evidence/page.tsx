@@ -5,9 +5,11 @@ import type { Prisma } from "@/generated/prisma/client";
 import { publicDb } from "@/lib/db";
 import { one, oneOf, pageOf, plural, type Params } from "@/lib/format";
 import { EVIDENCE_CATEGORY, labelsOf, NATURE } from "@/lib/labels";
+import { facets, listSize, STATIC } from "@/lib/static-site";
+import { StaticList } from "@/static/list";
 
 export const metadata: Metadata = { title: "Evidence library", description: "Studies, regulations, corporate policies and reports behind our work, each labeled by the kind of source it is." };
-const SIZE = 20;
+const SIZE = listSize(20);
 
 export default async function EvidenceLibrary({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
@@ -29,17 +31,18 @@ export default async function EvidenceLibrary({ searchParams }: { searchParams: 
           { name: "nature", label: "Kind of source", options: labelsOf(NATURE), value: nature },
           { name: "category", label: "Category", options: labelsOf(EVIDENCE_CATEGORY), value: category },
         ]} />
-        <p className="py-5 text-muted" role="status">{plural(total, "source")} found</p>
+        <p className="py-5 text-muted" role="status" data-count="">{plural(total, "source")} found</p>
         {rows.length ? (
           <ul className="rule-list">
             {rows.map((e) => (
-              <li key={e.id} className="grid gap-x-10 gap-y-2 py-6 md:grid-cols-[1fr_14rem]">
+              <li key={e.id} {...facets([e.title, e.author, e.summary], { category: e.category, nature: e.nature })} className="grid gap-x-10 gap-y-2 py-6 md:grid-cols-[1fr_14rem]">
                 <div><h2 className="text-[1.350rem]"><Link href={`/evidence/${e.slug}`} className="decoration-1 underline-offset-4 hover:underline">{e.title}</Link> <DemoTag show={e.isDemo} /></h2><p className="text-[.9375rem] text-muted">{e.author}{e.publishedOn && <>, <DateText date={e.publishedOn} /></>}</p><p className="mt-2 max-w-[66ch]">{e.summary}</p></div>
                 <div className="space-y-1"><Status tone={NATURE[e.nature].tone}>{NATURE[e.nature].label}</Status><p className="hint">{EVIDENCE_CATEGORY[e.category]}</p><Checked date={e.verifiedAt} due={e.reviewDueAt} /></div>
               </li>
             ))}
           </ul>
         ) : <Empty title={q || category || nature ? "No sources match those filters." : "No sources have been published yet."} />}
+        {STATIC && rows.length > 0 && <StaticList noun="source" size={20} empty="No sources match those filters." />}
         <Pagination page={page} pages={Math.ceil(total / SIZE)} params={{ q, category, nature }} />
       </div>
     </>

@@ -7,6 +7,7 @@ import { Checked, ClassificationMark, Crumbs, DateText, DemoTag, External, Facts
 import type { TestingDimension } from "@/generated/prisma/enums";
 import { publicDb } from "@/lib/db";
 import { CATEGORY, CERT_STATE, CLASSIFICATION, CORRECTION_KIND, DIMENSION, FINDING, labelsOf, NATURE, RESPONSE, VEGAN } from "@/lib/labels";
+import { fileHref } from "@/lib/static-site";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -47,7 +48,7 @@ export default async function BrandPage({ params }: Props) {
           <div className="flex items-center gap-5">
             {b.logoFile && (
               // eslint-disable-next-line @next/next/no-img-element -- served by our own file route
-              <img src={`/files/${b.logoFile.id}`} alt="" className="h-16 w-16 rounded-[3px] bg-white object-contain p-1.5" />
+              <img src={fileHref(b.logoFile)} alt="" className="h-16 w-16 rounded-[3px] bg-white object-contain p-1.5" />
             )}
             <h1 className="title">{b.name} <DemoTag show={b.isDemo} /></h1>
           </div>

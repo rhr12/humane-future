@@ -62,6 +62,11 @@ export const env = {
     const v = process.env.CF_WEB_ANALYTICS_TOKEN ?? "";
     return this.isProduction && !this.adminEnabled && /^[a-f0-9]{32}$/.test(v) ? v : null;
   },
+  /** A project mailbox shown on the static site's contact page. Never a personal address. */
+  get publicContactEmail() {
+    const v = process.env.PUBLIC_CONTACT_EMAIL ?? "";
+    return /^[^\s@<>"?&]+@[^\s@<>"?&]+\.[a-z]{2,}$/i.test(v) ? v : null;
+  },
   get secureCookies() {
     return process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : this.isProduction;
   },

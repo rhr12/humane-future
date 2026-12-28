@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { STATIC } from "@/lib/static-site";
 
 export const NAV: [string, string][] = [
   ["/brands", "Brands"],
@@ -110,6 +111,7 @@ export function CopyButton({ text, label = "Copy", className = "btn btn-quiet bt
 export function Beacon() {
   const path = usePathname();
   useEffect(() => {
+    if (STATIC) return; // nothing would receive it
     const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
     if (nav.doNotTrack === "1" || nav.globalPrivacyControl) return;
     navigator.sendBeacon("/api/analytics", JSON.stringify({ path }));

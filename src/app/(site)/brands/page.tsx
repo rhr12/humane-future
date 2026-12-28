@@ -5,9 +5,11 @@ import type { Prisma } from "@/generated/prisma/client";
 import { publicDb } from "@/lib/db";
 import { one, oneOf, pageOf, plural, type Params } from "@/lib/format";
 import { CATEGORY, CLASSIFICATION, labelsOf, VEGAN } from "@/lib/labels";
+import { facets, listSize, STATIC } from "@/lib/static-site";
+import { StaticList } from "@/static/list";
 
 export const metadata: Metadata = { title: "Brand database", description: "Search animal-testing policies, certifications and evidence for skincare, cosmetics, haircare, cleaning and fashion brands." };
-const SIZE = 24;
+const SIZE = listSize(24);
 
 export default async function Brands({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
@@ -27,7 +29,7 @@ export default async function Brands({ searchParams }: { searchParams: Promise<P
   };
   const [total, brands, certs] = await Promise.all([
     publicDb().brand.count({ where }),
-    publicDb().brand.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * SIZE, take: SIZE, include: { company: true } }),
+    publicDb().brand.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * SIZE, take: SIZE, include: { company: true, certifications: { where: { state: "CERTIFIED" }, include: { certification: true } } } }),
     publicDb().certification.findMany({ orderBy: { name: "asc" } }),
   ]);
   return (
@@ -43,11 +45,11 @@ export default async function Brands({ searchParams }: { searchParams: Promise<P
           { name: "vegan", label: "Vegan status", options: labelsOf(VEGAN), value: vegan },
           { name: "certification", label: "Certification", options: certs.map((c) => [c.slug, c.name]), value: certification },
         ]} />
-        <p className="py-5 text-muted" role="status">{plural(total, "brand")} found</p>
+        <p className="py-5 text-muted" role="status" data-count="">{plural(total, "brand")} found</p>
         {brands.length ? (
           <ul className="rule-list">
             {brands.map((b) => (
-              <li key={b.id} className="grid gap-x-8 gap-y-2 py-5 md:grid-cols-[1.200fr_1.200fr_auto] md:items-baseline">
+              <li key={b.id} {...facets([b.name, b.company?.name, b.overview], { category: b.categories, classification: b.classification, vegan: b.veganStatus, certification: b.certifications.map((c) => c.certification.slug) })} className="grid gap-x-8 gap-y-2 py-5 md:grid-cols-[1.200fr_1.200fr_auto] md:items-baseline">
                 <div>
                   <h2 className="text-[1.5rem]"><Link href={`/brands/${b.slug}`} className="decoration-1 underline-offset-4 hover:underline">{b.name}</Link> <DemoTag show={b.isDemo} /></h2>
                   <p className="text-[.9375rem] text-muted">{[b.company?.name, b.categories.map((c) => CATEGORY[c]).join(", ")].filter(Boolean).join(" · ")}</p>
@@ -62,6 +64,7 @@ export default async function Brands({ searchParams }: { searchParams: Promise<P
             <p>If a brand is missing, that says nothing about its practices. <Link href="/contact" className="link">Suggest a brand for us to research</Link>.</p>
           </Empty>
         )}
+        {STATIC && brands.length > 0 && <StaticList noun="brand" size={24} empty="No brands match those filters.">If a brand is missing, that says nothing about its practices. <Link href="/contact?topic=suggest-brand" className="link">Suggest a brand for us to research</Link>.</StaticList>}
         <Pagination page={page} pages={Math.ceil(total / SIZE)} params={{ q, category, classification, vegan, certification }} />
       </div>
     </>

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Classification } from "@/generated/prisma/enums";
 import { formatDate, isStale, isoDate, safeUrl } from "@/lib/format";
 import { CLASSIFICATION, type Tone } from "@/lib/labels";
+import { STATIC } from "@/lib/static-site";
 
 const TONE: Record<Tone, string> = {
   ok: "text-ok", claim: "text-link", neutral: "text-neutral", caution: "text-caution", alert: "text-alert", info: "text-info",
@@ -132,7 +133,7 @@ export function Crumbs({ items }: { items: [string, string][] }) {
 }
 
 export function Pagination({ page, pages, params }: { page: number; pages: number; params: Record<string, string | undefined> }) {
-  if (pages <= 1) return null;
+  if (STATIC || pages <= 1) return null; // StaticList does this in the browser
   const href = (n: number) => {
     const q = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => !!e[1]));
     if (n > 1) q.set("page", String(n));
@@ -168,7 +169,7 @@ export function Filters({ q, placeholder, filters, action, searchLabel = "Search
       ))}
       <div className="flex items-center gap-4">
         <button className="btn">Search</button>
-        {active && <Link href={action} className="link">Clear</Link>}
+        {(active || STATIC) && <Link href={action} className="link" hidden={STATIC} data-clear="">Clear</Link>}
       </div>
     </form>
   );

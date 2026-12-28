@@ -22,6 +22,19 @@ Repeat the main checks at any time with `./hf check`.
 
 The code that signs staff in, checks permissions, accepts uploads, redacts, approves, exports and restores was read again line by line.
 
+### Static public site
+
+| Question | How | Result |
+|---|---|---|
+| Can a draft or demonstration record be exported? | Put both in a production database and built the site | Neither appeared |
+| Does the check notice a leak? | Planted private text, also split by HTML tags, drafts, internal numbers, credentials and admin pages in the files | Refused each time |
+| Can a build change after it is checked? | Altered one file | Upload refused |
+| Can a record withdrawn after the build go live? | Withdrew it, then tried to release | Refused |
+| Can a release skip the preview or the approval? | Tried both | Refused |
+| Does the static site send anything a visitor types? | Recorded every request during browser tests | Nothing was sent. The representative finder loads a file for the whole state |
+
+Uploads were rehearsed against a local stand-in for Cloudflare. The first real upload happens when the owner runs it.
+
 ## What was fixed
 
 - **Demonstration data** was hidden by an application setting. In production the database now refuses it, publishing it is blocked, and an invented record cannot be turned into a real one.
@@ -40,7 +53,9 @@ The code that signs staff in, checks permissions, accepts uploads, redacts, appr
 - The redaction detector finds common patterns only. A person must read every line and page.
 - Anyone in full control of the host can read everything. Keep the disk encrypted and the system updated.
 - A person who took over the public container could read form submissions as they arrive.
-- Cloudflare can read traffic to the public site, including form submissions.
+- Cloudflare can read traffic to the public site. With the tunnel, that includes form submissions.
+- Old Pages versions stay readable at their own addresses until `./hf site purge` deletes them.
+- The check of the static files compares longer passages. It can miss a few private words typed into a public field.
 - Commit names and email addresses in a public repository are visible to everyone.
 - The tunnel has been tested up to the point of connecting. Its first real connection happens when the owner publishes.
 - Container isolation was tested on Linux. Run `./hf check` on the final computer, because Docker Desktop's networking differs.

@@ -10,7 +10,11 @@ import { today } from "@/lib/format";
 import { tidy } from "@/lib/maintenance";
 import { allow } from "@/lib/rate-limit";
 import { execFileSync } from "node:child_process";
-import { appendFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import pg from "pg";
+import { inspectBuild } from "@/lib/public-build";
 import { backupPath } from "@/lib/backup";
 
 const staff = {} as Record<Role, StaffUser>;
@@ -235,5 +239,65 @@ describe("file archives", () => {
     expect(await verifyFiles(name)).toBe(true);
     await restoreFiles(name);
     expect((await readStored("private", "original.pdf")).toString()).toBe("one");
+  });
+});
+
+describe("the check before the public site is uploaded", () => {
+  const page = (body: string) => `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="x"/></head><body>${body}</body></html>`;
+  let dir: string, owner: pg.Client, site: pg.Client;
+  const look = async (files: Record<string, string> = {}, received = { emails: [] as string[], texts: [] as string[] }) => {
+    await rm(dir, { recursive: true, force: true });
+    for (const [name, text] of Object.entries({ "index.html": page("Home"), "404.html": page("Lost"), _headers: "/*", ...files })) { await mkdir(path.dirname(path.join(dir, name)), { recursive: true }); await writeFile(path.join(dir, name), text); }
+    return inspectBuild({ dir, owner, site, secrets: ["correct-horse-battery"], received });
+  };
+  beforeAll(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "hf-site-"));
+    owner = new pg.Client({ connectionString: process.env.DATABASE_URL }); site = new pg.Client({ connectionString: process.env.PUBLIC_DATABASE_URL });
+    await Promise.all([owner.connect(), site.connect()]);
+    // Leave one approved brand, and nothing else live.
+    for (const t of ["Brand", "Company", "Investigation", "Evidence", "Correction"]) await owner.query(`UPDATE content."${t}" SET status = 'DRAFT'`);
+    const b = await db().brand.create({ data: { slug: "open", name: "Open Brand", overview: "This overview has been approved for everyone to read.", classification: "UNVERIFIED", status: "PUBLISHED" } });
+    await db().reviewDecision.create({ data: { entityType: "brands", entityId: b.id, action: "APPROVED", userId: staff.EDITOR.id } });
+  });
+  afterAll(async () => { await Promise.all([owner.end(), site.end()]); await rm(dir, { recursive: true, force: true }); });
+
+  it("passes a clean build, and lists what it publishes", async () => {
+    const r = await look({ "brands/open.html": page("This overview has been approved for everyone to read.") });
+    expect(r.problems).toEqual([]);
+    expect(r.records).toEqual(["Brand: Open Brand"]);
+  });
+  it("finds unpublished text and records, however they got there", async () => {
+    const d = await db().brand.create({ data: { slug: "hidden", name: "Hidden Brand", overview: "Nobody outside the team’s office & lab may read this yet.", classification: "UNVERIFIED", status: "IN_REVIEW" } });
+    expect((await look({ "news.html": page("Nobody outside the <b></b>team’s office &amp; lab may read this yet") })).problems.join()).toMatch(/private or unpublished Brand/);
+    expect((await look({ "search-index.json": JSON.stringify([d.id]) })).problems.join()).toMatch(/not public/);
+    expect((await look({ "brands/hidden.html": page("") })).problems.join()).toMatch(/no published record/);
+  });
+  it("finds private correspondence, notes and what visitors sent", async () => {
+    const inv = await db().investigation.create({ data: { slug: "inv-x", title: "X", summary: "x" } });
+    await db().correspondence.create({ data: { investigationId: inv.id, direction: "INBOUND", kind: "SUBSTANTIVE_REPLY", occurredAt: today(), subject: "Re", body: "Hello. Our supplier contract forbids us from naming the laboratory." } });
+    await db().internalNote.create({ data: { entityType: "brands", entityId: "x", body: "Call the source back on Thursday about the leaked memo" } });
+    expect((await look({ "a.html": page("our supplier contract forbids us from naming the laboratory") })).problems.join()).toMatch(/Correspondence/);
+    expect((await look({ "a.html": page("call the source back on thursday about the leaked memo") })).problems.join()).toMatch(/InternalNote/);
+    const received = { emails: ["reader@mail.test"], texts: ["I work at the factory and I saw something there"] };
+    expect((await look({ "a.html": page("reader@mail.test") }, received)).problems.join()).toMatch(/visitor's/);
+    expect((await look({ "a.html": page("I work at the factory, and I saw something there!") }, received)).problems.join()).toMatch(/message from a visitor/);
+  });
+  it("finds credentials, admin addresses, forms and files that do not belong", async () => {
+    for (const [name, text, expected] of [
+      ["a.js", 'x="correct-horse-battery"', /password or key/], ["a.js", `x="${Buffer.from("correct-horse-battery").toString("base64")}"`, /password or key/],
+      ["a.html", page('<a href="/admin/login">x</a>'), /admin or server address/], ["a.js", 'fetch("/api/analytics")', /admin or server address/],
+      ["admin/login.html", page(""), /private system/], ["a.html", page('<form method="post"></form>'), /needs a server/], ["a.html", "<html></html>", /no security policy/],
+      ["a.js", "//# sourceMappingURL=a.js.map", /source map/], ["a.js.map", "{}", /not a kind of file/], [".env", "x", /not a kind of file/],
+      ["a.txt", "postgresql://x", /database address/], ["a.html", page("Fictional demo</span>"), /demonstration/], ["a.json", '{"status":"DRAFT"}', /unpublished status/],
+      ["files/cabc.pdf", "x", /approved public document/], ["a.html", page("someone@company.test"), /email address/],
+    ] as [string, string, RegExp][]) expect((await look({ [name]: text })).problems.join(), name + text).toMatch(expected);
+  });
+  it("finds a live record that nobody approved, and notices when a build becomes outdated", async () => {
+    const files = { "brands/open.html": page("This overview has been approved for everyone to read.") };
+    await db().company.create({ data: { slug: "slipped", name: "Slipped In", status: "PUBLISHED" } });
+    expect((await look(files)).problems.join()).toMatch(/never approved/);
+    await db().company.deleteMany({ where: { slug: "slipped" } });
+    await db().brand.update({ where: { slug: "open" }, data: { status: "DRAFT" } });
+    expect((await look(files)).problems.join()).toMatch(/no published record.*|private or unpublished Brand/);
   });
 });

@@ -141,7 +141,71 @@ services:
       start_period: 2m
       start_interval: 3s
 
-  # The door to the internet. It never starts with the rest: only "./hf publish" opens it.
+  # ── Static site for Cloudflare Pages. These run once, on command from "./hf site". ──
+
+  # Saves the public site as files. Its only credential is the read-only public login.
+  exporter:
+    <<: *hardening
+    profiles: [site]
+    restart: "no"
+    image: humane-future-exporter:${HF_TAG:-local}
+    build: { context: ., target: exporter }
+    environment:
+      APP_ENV: production
+      PUBLIC_DATABASE_URL: postgresql://hf_public:${PUBLIC_DB_PASSWORD:?Run ./hf setup first}@db:5432/humane
+      SITE_URL: ${SITE_URL:-}
+      ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
+      CF_WEB_ANALYTICS_TOKEN: ${CF_WEB_ANALYTICS_TOKEN:-}
+      PUBLIC_CONTACT_EMAIL: ${PUBLIC_CONTACT_EMAIL:-}
+    volumes: ["public-files:/data/public:ro", "./site:/site"]
+    tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
+    networks: [public-data]
+    mem_limit: 1g
+
+  # Compares the files with the whole database, looking for anything private.
+  site-check:
+    <<: *hardening
+    profiles: [site]
+    restart: "no"
+    image: humane-future-tools:${HF_TAG:-local}
+    command: ["node_modules/.bin/tsx", "scripts/check-public-build.ts", "/site/build"]
+    environment:
+      <<: [*app-env, *owner-db]
+      PUBLIC_CONTACT_EMAIL: ${PUBLIC_CONTACT_EMAIL:-}
+    volumes: ["./site:/site:ro"]
+    tmpfs: ["/tmp"]
+    networks: [private-data]
+    mem_limit: 1g
+
+  # Uploads the checked files. It cannot see the database, the settings or any other folder.
+  uploader:
+    <<: *hardening
+    profiles: [site]
+    restart: "no"
+    image: humane-future-pages:${HF_TAG:-local}
+    build: { context: deploy/pages }
+    environment:
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+    volumes: ["./site/build:/site:ro"]
+    tmpfs: ["/tmp:exec"]
+    networks: [upload]
+    mem_limit: 1g
+
+  # Shows the finished files on this computer, exactly as Cloudflare would serve them.
+  site-view:
+    <<: *hardening
+    profiles: [site]
+    restart: "no"
+    image: humane-future-pages:${HF_TAG:-local}
+    command: ["pages", "dev", "/site", "--ip", "0.0.0.0", "--port", "8788"]
+    ports: ["127.0.0.1:${PREVIEW_PORT:-3482}:8788"]
+    volumes: ["./site/build:/site:ro"]
+    tmpfs: ["/tmp:exec"]
+    networks: [upload]
+    mem_limit: 1g
+
+  # The other way to go public, unused with Cloudflare Pages. It never starts with the rest: only "./hf publish" opens it.
   tunnel:
     <<: *hardening
     profiles: [tunnel]
@@ -168,6 +232,7 @@ networks:
   public-front: { internal: true }
   public-edge: {}
   private-edge: {}
+  upload: {}
 
 volumes:
   db-data: {}

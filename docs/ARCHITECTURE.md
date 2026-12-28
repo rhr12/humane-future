@@ -20,6 +20,8 @@ flowchart LR
 | `jobs` | Daily backup and data deletion | nothing |
 | `migrate` | Applies database changes, then exits | nothing |
 | `db` | PostgreSQL 17 | the containers only |
+| `exporter`, `site-check`, `uploader` | Build, check and upload the public site. Each runs once and exits | nothing |
+| `site-view` | Shows the build before upload | `127.0.0.1:3482` |
 
 `web` holds no owner password, no private files and no PostgreSQL tools. A fault in a public page cannot reach drafts, because PostgreSQL itself refuses.
 
@@ -35,6 +37,16 @@ flowchart LR
 | `src/lib/db.ts` | The three database connections |
 | `src/proxy.ts` | Hides the admin area, sets security headers |
 | `prisma/` | Schema and migrations |
+
+## The public website
+
+Visitors use a static copy on Cloudflare Pages. No request from the internet reaches this computer.
+
+1. **Export.** `scripts/static/prepare-tree.mjs` removes the admin area, server routes and server actions from a copy of the source, which is then built. The exporter logs in as `hf_public`, so PostgreSQL itself withholds drafts and private records. It has no other credentials and no route to the internet.
+2. **Check.** `src/lib/public-build.ts` compares every file with the whole database and with the secrets in `production.env`. It has no route to the internet either.
+3. **Upload.** The uploader holds the Cloudflare token and the finished files, and has no route to the database. A fingerprint of the files must match the one that was checked and previewed.
+
+Search and filters run in the visitor's browser over the same published records. See [CLOUDFLARE-PAGES.md](CLOUDFLARE-PAGES.md).
 
 ## Security design
 
@@ -52,7 +64,9 @@ flowchart LR
 ## Decisions
 
 - **Two containers from one codebase,** so the admin area can stay on a private network while the site is public.
-- **Server-rendered pages.** Search and filters work without JavaScript.
+- **Static files in public, a server in private.** The public site stays up when this computer is off, and there is nothing to break into. The cost is that forms need another service.
+- **Direct upload, not a Git build.** Published records stay out of the source repository, and merging code never publishes.
+- **Server-rendered pages.** When a server runs the site, search and filters work without JavaScript. On the static site, reading works without it, but search and filters need it.
 - **No email service required.** Without SMTP, staff copy each approved message into their own mail program.
 
 ## Known limits
@@ -63,4 +77,5 @@ flowchart LR
 - Someone with full control of the host can read everything, including the encryption key.
 - The redaction detector finds common patterns only. A person must read every line.
 - Accessibility is tested automatically and by keyboard. It has not had an independent audit or testing by people who use assistive technology.
-- Everything runs on one computer, so the site is down when that computer is.
+- The static site is only as current as its last release.
+- The admin area runs on one computer. The static site stays up without it. The tunnel alternative does not.

@@ -4,10 +4,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Markdown } from "@/components/markdown";
 import { ClassificationMark, Crumbs, DateText, External, PageHeader } from "@/components/ui";
-import { ABOUT, PHOTOS, thirdParties } from "@/content/about";
+import { ABOUT, forStaticSite, PHOTOS, thirdParties } from "@/content/about";
 import type { Classification } from "@/generated/prisma/enums";
 import { env } from "@/lib/env";
 import { CLASSIFICATION } from "@/lib/labels";
+import { STATIC } from "@/lib/static-site";
 
 type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -29,7 +30,8 @@ export default async function PolicyPage({ params }: Props) {
     );
   const page = Object.hasOwn(ABOUT, slug) ? ABOUT[slug] : undefined;
   if (!page) notFound();
-  const [before, after] = page.body.replace("{{THIRD_PARTIES}}", thirdParties(env.trustProxy === "cloudflare", !!env.cloudflareAnalyticsToken)).split("{{CLASSIFICATIONS}}");
+  const text = STATIC ? forStaticSite(page.body, !!env.cloudflareAnalyticsToken) : page.body;
+  const [before, after] = text.replace("{{THIRD_PARTIES}}", thirdParties(STATIC || env.trustProxy === "cloudflare", !!env.cloudflareAnalyticsToken)).split("{{CLASSIFICATIONS}}");
   return (
     <>
       <Crumbs items={[["About", "/about"]]} />

@@ -33,6 +33,12 @@ Text: open the message, choose “Prepare or manage the public version”, redac
 
 `./hf import <file>` adds records in bulk to the review queue. It cannot publish, and it never changes existing records. The JSON uses the field names in `src/lib/admin/resources.ts`, with web address names for links between records. Keep packs in `private-data/`, which Git ignores.
 
+## Putting it on the public website
+
+Approving a record makes it ready. It reaches visitors with the next release: `./hf site build`, `preview`, then `release`. See [CLOUDFLARE-PAGES.md](CLOUDFLARE-PAGES.md).
+
 ## Mistakes
+
+After any withdrawal or correction, release again and run `./hf site purge`, which removes older copies.
 
 Correct the record, then add a correction that says what was wrong. For serious errors, tick “Retracted” on the article and add a retraction. Do not quietly delete.

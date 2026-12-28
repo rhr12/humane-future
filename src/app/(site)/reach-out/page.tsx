@@ -8,6 +8,8 @@ import { publicDb } from "@/lib/db";
 import { one, oneOf, plural, type Params } from "@/lib/format";
 import { CONTACT_CATEGORY, labelsOf } from "@/lib/labels";
 import { Representatives } from "./representatives";
+import { facets, STATIC } from "@/lib/static-site";
+import { StaticList } from "@/static/list";
 
 export const metadata: Metadata = { title: "Reach out", description: "Find your members of Congress, plus public contact details for companies, certifiers, agencies and animal welfare organizations." };
 
@@ -28,13 +30,13 @@ export default async function ReachOut({ searchParams }: { searchParams: Promise
         <Representatives state={one(p, "state")} county={one(p, "county")} />
         <Section id="directory" title="Contact directory" intro="Public organizational contact details only. We never list personal numbers or private addresses.">
           <Filters action="/reach-out" q={q} searchLabel="Organization or purpose" filters={[{ name: "category", label: "Type of contact", options: labelsOf(CONTACT_CATEGORY), value: category }]} />
-          <p className="py-5 text-muted" role="status">{plural(rows.length, "contact")} found</p>
+          <p className="py-5 text-muted" role="status" data-count="">{plural(rows.length, "contact")} found</p>
           {groups.length ? groups.map((g) => (
-            <section key={g.k} aria-labelledby={`g-${g.k}`} className="mb-12">
+            <section key={g.k} data-group="" aria-labelledby={`g-${g.k}`} className="mb-12">
               <h3 id={`g-${g.k}`} className="mb-3 text-[1.500rem]">{g.label}</h3>
               <ul className="rule-list">
                 {g.rows.map((c) => (
-                  <li key={c.id} id={c.slug} className="grid gap-x-10 gap-y-4 py-6 lg:grid-cols-[1fr_auto]">
+                  <li key={c.id} id={c.slug} {...facets([c.organization, c.department, c.purpose], { category: c.category })} className="grid gap-x-10 gap-y-4 py-6 lg:grid-cols-[1fr_auto]">
                     <div className="max-w-[60ch]">
                       <h4 className="text-[1.300rem]">{c.organization}{c.department && <span className="text-muted">, {c.department}</span>} <DemoTag show={c.isDemo} /></h4>
                       <p className="mt-1.5">{c.purpose}</p>
@@ -58,6 +60,7 @@ export default async function ReachOut({ searchParams }: { searchParams: Promise
               </ul>
             </section>
           )) : <Empty title={q || category ? "No contacts match those filters." : "The directory is being verified and will appear here soon."} />}
+          {STATIC && rows.length > 0 && <StaticList noun="contact" empty="No contacts match those filters." />}
         </Section>
       </div>
     </>

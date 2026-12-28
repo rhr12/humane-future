@@ -52,7 +52,8 @@ This starts the production containers, bound to this computer only. Read [docs/D
 |---|---|
 | [Architecture](docs/ARCHITECTURE.md) | How it fits together, security design and known limits |
 | [Deployment](docs/DEPLOYMENT.md) | Installation, private access, monitoring, updates and rollback |
-| [Cloudflare](docs/CLOUDFLARE.md) | Going public through Cloudflare Tunnel, Web Analytics, going offline |
+| [Cloudflare Pages](docs/CLOUDFLARE-PAGES.md) | Hosting the public site: settings, preview, release, withdrawal, and what needs a backend |
+| [Cloudflare Tunnel](docs/CLOUDFLARE.md) | The alternative: serving visitors from your own computer |
 | [Security review](docs/SECURITY-REVIEW.md) | What was checked before the first release, and what remains |
 | [Backups](docs/BACKUPS.md) | Backing up, restoring and recovering a lost computer |
 | [Database](docs/DATABASE.md) | Schemas, roles and tables |

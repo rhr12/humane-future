@@ -60,6 +60,10 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      # The restore test replaced the database, so prepare it again for the static site.
+      - run: npx tsx tests/e2e/setup.ts
+      - run: npm ci --prefix deploy/pages --no-audit --no-fund
+      - run: npm run test:static
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with: { name: playwright-report, path: playwright-report, retention-days: 7 }
@@ -75,13 +79,25 @@ jobs:
       - name: Start the production stack and check it
         run: |
           ./hf setup
-          sudo chown 1000:1000 backups
+          mkdir -p site && sudo chown 1000:1000 backups site
           ./hf preflight
           ./hf start
           curl -fsS http://127.0.0.1:3480/api/health
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3480/admin)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3481/admin/login)" = 200
           ./hf check
+      - name: Export the public site, and prove that the check finds a leak
+        run: |
+          sed -i 's#^SITE_URL=.*#SITE_URL=https://example.org#' production.env
+          db() { docker compose --env-file production.env exec -T db psql -v ON_ERROR_STOP=1 -U humane humane "$@"; }
+          db -c "insert into content.\"Brand\"(id,slug,name,overview,classification,status,\"updatedAt\") values('cmcccccccccccccccccccccccc','held-back','Held Back','This draft sentence must never reach the public website.','UNVERIFIED','IN_REVIEW',now())"
+          ./hf site build
+          ! grep -rqi "held back\|draft sentence" site/build
+          echo '<p>This draft sentence must <b>never</b> reach the public website</p>' | sudo tee -a site/build/about.html >/dev/null
+          if ./hf site check; then echo "The planted leak was missed"; exit 1; fi
+          if ./hf site preview; then echo "An upload was attempted"; exit 1; fi
+      - name: Back up and verify
+        run: |
           ./hf backup | tail -1 | xargs ./hf verify
       - if: failure()
         run: ./hf logs

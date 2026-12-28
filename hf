@@ -71,7 +71,7 @@ preflight() {
       if docker volume inspect "humane-future_$name" >/dev/null 2>&1; then say "  Warning: a volume called humane-future_$name exists. It would be reused."; problems=1; fi
     done
     say ""
-    for p in "$(setting WEB_PORT)" "$(setting ADMIN_PORT)"; do
+    for p in "$(setting WEB_PORT)" "$(setting ADMIN_PORT)" "$(setting PREVIEW_PORT)"; do
       [ -n "$p" ] || continue
       if port_busy "$p"; then name=$(port_owner "$p"); say "Port $p:  in use${name:+ by the container $name}. Choose another in production.env."; problems=1; else say "Port $p:  free"; fi
     done
@@ -86,12 +86,21 @@ preflight() {
   if [ "$problems" = 0 ]; then say "Ready."; else say "Look at the warnings above before going on."; return 1; fi
 }
 
+own_folder() {
+  mkdir -p "$1" && chmod 700 "$1" 2>/dev/null || true
+  # Docker Desktop maps file ownership by itself. On Linux the containers' user (1000) must own the folder.
+  if [ "$(uname)" = Linux ] && [ "$(stat -c %u "$1")" != 1000 ]; then
+    chown 1000:1000 "$1" 2>/dev/null || say "Run this once so files can be written: sudo chown 1000:1000 $1"
+  fi
+}
+
 setup() {
   [ ! -e "$ENV_FILE" ] || die "production.env already exists. It was not changed."
   command -v openssl >/dev/null || die "openssl is needed to create passwords."
   local web=3480 admin
   while port_busy "$web"; do web=$((web + 1)); done
   admin=$((web + 1)); while port_busy "$admin"; do admin=$((admin + 1)); done
+  local preview=$((admin + 1)); while port_busy "$preview"; do preview=$((preview + 1)); done
   umask 077
   cat > "$ENV_FILE" <<EOF
 # Production settings for this computer. Never commit or share this file.
@@ -107,8 +116,19 @@ FORM_SECRET=$(openssl rand -hex 32)
 # Both ports are bound to 127.0.0.1 only.
 WEB_PORT=$web
 ADMIN_PORT=$admin
+PREVIEW_PORT=$preview
 SITE_URL=http://127.0.0.1:$web
 BACKUP_PATH=./backups
+
+# "pages": the public site is uploaded to Cloudflare Pages as files, and nothing connects to
+# this computer. "tunnel": this computer serves the public site through Cloudflare Tunnel.
+HOSTING=pages
+# "./hf site setup" fills these in. The token may only edit Cloudflare Pages.
+PAGES_PROJECT=
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_API_TOKEN=
+# Optional: a project mailbox to show on the contact page. Never a personal address.
+PUBLIC_CONTACT_EMAIL=
 
 # Keep false until you have decided to launch publicly.
 ALLOW_INDEXING=false
@@ -133,11 +153,7 @@ BACKUP_PING_URL=
 SMTP_URL=
 MAIL_FROM=
 EOF
-  mkdir -p backups && chmod 700 backups
-  # Docker Desktop maps file ownership by itself. On Linux the containers' user (1000) must own the folder.
-  if [ "$(uname)" = Linux ] && [ "$(id -u)" != 1000 ]; then
-    chown 1000:1000 backups 2>/dev/null || say "Run this once so backups can be written: sudo chown 1000:1000 backups"
-  fi
+  own_folder backups
   say "Wrote production.env with random passwords. Site port $web, admin port $admin."
   say "Next: ./hf preflight, then ./hf start"
 }
@@ -145,6 +161,12 @@ EOF
 # Settings introduced by later versions.
 complete_settings() {
   if [ -z "$(setting FORM_SECRET)" ]; then set_value FORM_SECRET "$(setting APP_SECRET)"; say "Added FORM_SECRET to production.env."; fi
+  if [ -z "$(setting PREVIEW_PORT)" ]; then
+    local p=3482; while [ "$p" = "$(setting WEB_PORT)" ] || [ "$p" = "$(setting ADMIN_PORT)" ] || port_busy "$p"; do p=$((p + 1)); done
+    set_value PREVIEW_PORT "$p"
+  fi
+  # An installation that already has a tunnel keeps it.
+  if [ -z "$(setting HOSTING)" ]; then set_value HOSTING "$([ -e tunnel/credentials.json ] && echo tunnel || echo pages)"; fi
 }
 
 tailscale_help() {
@@ -168,6 +190,7 @@ cf() { docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/nonroot -v "
 tunnel_setup() {
   # Creates the tunnel and its DNS records. Does not start it, so nothing becomes reachable.
   local domain="${1:-}" id
+  need_tunnel_hosting
   case "$domain" in ""|*/*|www.*) die "give the bare domain, for example: ./hf tunnel example.org" ;; esac
   [ ! -e tunnel/credentials.json ] || die "a tunnel is already set up in tunnel/."
   mkdir -p tunnel && chmod 700 tunnel
@@ -222,6 +245,14 @@ release_check() {
   expect "all ports are limited to this computer" "${out:-none}" none
   say "Database"
   dcx jobs node_modules/.bin/tsx scripts/check-release.ts || RESULT=1
+  if [ "$(setting HOSTING)" != tunnel ]; then
+    say "Hosting"
+    expect "no tunnel or other connection from the internet is running" "$(dc --profile tunnel ps -q tunnel 2>/dev/null | wc -l | tr -d ' ')" 0
+    say "  --      the public site is uploaded as files. See ./hf site"
+    say ""
+    if [ "$RESULT" = 0 ]; then say "All checks passed."; else say "Do not release until every problem above is fixed."; return 1; fi
+    return 0
+  fi
   say "Tunnel"
   if [ -e tunnel/config.yml ]; then
     if docker run --rm -v "$PWD/tunnel/config.yml:/c.yml:ro" "$CLOUDFLARED" tunnel --config /c.yml ingress validate >/dev/null 2>&1; then ok "configuration is valid"; else bad "configuration is not valid"; fi
@@ -234,7 +265,9 @@ release_check() {
   if [ "$RESULT" = 0 ]; then say "All checks passed."; else say "Do not publish until every problem above is fixed."; return 1; fi
 }
 
+need_tunnel_hosting() { [ "$(setting HOSTING)" = tunnel ] || die "the public site is hosted on Cloudflare Pages, so no tunnel is used. See ./hf site"; }
 publish() {
+  need_tunnel_hosting
   local site answer; site=$(setting SITE_URL)
   [ -e tunnel/credentials.json ] && [ -n "$(setting TUNNEL_ID)" ] || die "set up the tunnel first. See docs/CLOUDFLARE.md"
   release_check || die "the release check failed."
@@ -243,6 +276,136 @@ publish() {
   [ "$answer" = "PUBLISH ${site#https://}" ] || die "nothing was published."
   dc --profile tunnel up -d --wait --wait-timeout 90 tunnel || { dc --profile tunnel stop tunnel; die "the tunnel could not connect, so it was stopped. See: ./hf logs tunnel"; }
   say "Public. To take it offline at once: ./hf unpublish"
+}
+
+# ── Static site on Cloudflare Pages ──
+once() { dc --profile site run --rm --no-deps "$@"; }
+wrangler() { once -T uploader "$@" </dev/null; }
+project() { local p; p=$(setting PAGES_PROJECT); [ -n "$p" ] && [ -n "$(setting CLOUDFLARE_API_TOKEN)" ] || die "connect Cloudflare first: ./hf site setup"; echo "$p"; }
+site_image() { docker image inspect "$1:$(setting HF_TAG)" >/dev/null 2>&1 || dc --profile site build "$2"; }
+
+site_setup() {
+  local domain account token name out
+  say "This stores what is needed to upload to Cloudflare Pages. It uploads nothing."
+  printf 'Domain [ourhumanefuture.org]: '; read -r domain || true; domain=${domain:-ourhumanefuture.org}
+  case "$domain" in *[!a-z0-9.-]*|www.*|"") die "give the bare domain, for example: example.org" ;; esac
+  printf 'Pages project name [humane-future]: '; read -r name || true; name=${name:-humane-future}
+  case "$name" in *[!a-z0-9-]*|-*|"") die "use lowercase letters, digits and hyphens." ;; esac
+  printf 'Cloudflare account ID: '; read -r account
+  case "$account" in *[!a-f0-9]*|"") die "the account ID is 32 letters and digits." ;; esac
+  [ "${#account}" = 32 ] || die "the account ID is 32 letters and digits."
+  printf 'API token (typing stays hidden): '; read -rs token; say ""
+  case "$token" in *[!A-Za-z0-9_-]*|"") die "that does not look like an API token." ;; esac
+  set_value SITE_URL "https://$domain"; set_value HOSTING pages; set_value PAGES_PROJECT "$name"
+  set_value CLOUDFLARE_ACCOUNT_ID "$account"; set_value CLOUDFLARE_API_TOKEN "$token"
+  site_image humane-future-pages uploader
+  if out=$(wrangler pages project create "$name" --production-branch main 2>&1); then say "Created the empty project $name."
+  elif printf '%s' "$out" | grep -qi "already exists"; then say "The project $name exists already."
+  else printf '%s\n' "$out" | tail -5; die "Cloudflare did not accept this. Check the account ID, and that the token may edit Cloudflare Pages."; fi
+  say "Next: ./hf start, then ./hf site build"
+}
+
+# Compares site/build with the database as it is now. Prints problems, and sets DIGEST.
+site_check() {
+  local out
+  [ -e site/build/index.html ] || die "there is no build yet. Run ./hf site build"
+  out=$(once -T site-check < "$ENV_FILE") || return 1
+  DIGEST=$(printf '%s\n' "$out" | sed -n 's/^PASSED //p')
+  [ -n "$DIGEST" ] || return 1
+  printf '%s\n' "$out" | sed '/^PASSED /d' > .site-state/records
+}
+
+site_build() {
+  case "$(setting SITE_URL)" in https://*) ;; *) die "SITE_URL in production.env must be the public address, such as https://ourhumanefuture.org. ./hf site setup sets it." ;; esac
+  dc ps --status running --services | grep -qx db || die "start the services first: ./hf start"
+  own_folder site; chmod 755 site 2>/dev/null || true; mkdir -p .site-state; rm -f .site-state/checked
+  site_image humane-future-exporter exporter
+  once -T exporter </dev/null || die "the site could not be built. Nothing was uploaded."
+  say "Checking the files against the database"
+  site_check || die "the build is not safe to publish. Nothing was uploaded."
+  printf '%s' "$DIGEST" > .site-state/checked
+  site_changes
+  say ""; say "Look at it on this computer: ./hf site view"
+  say "Then upload a preview:       ./hf site preview"
+}
+
+site_changes() {
+  local plus minus
+  touch .site-state/released-records
+  plus=$(comm -13 <(sort .site-state/released-records) <(sort .site-state/records)); minus=$(comm -23 <(sort .site-state/released-records) <(sort .site-state/records))
+  say ""; say "$(wc -l < .site-state/records | tr -d ' ') published records in this build."
+  if [ -n "$plus" ]; then say "New since the last release:"; printf '%s\n' "$plus" | sed 's/^/  + /'; fi
+  if [ -n "$minus" ]; then say "Removed since the last release:"; printf '%s\n' "$minus" | sed 's/^/  - /'; fi
+  if [ -z "$plus$minus" ]; then say "No record was added or removed. Existing records may have been edited."; fi
+}
+
+# Run right before every upload: the files must be the ones that were checked, and still be publishable.
+site_ready() {
+  site_check || die "this build is no longer safe to publish. Run ./hf site build again. Nothing was uploaded."
+  [ "$DIGEST" = "$(cat .site-state/checked 2>/dev/null)" ] || die "the files changed after they were checked. Run ./hf site build again. Nothing was uploaded."
+}
+upload() { wrangler pages deploy /site --project-name "$1" --branch "$2" --commit-dirty=true --commit-hash "$(printf '%s' "$DIGEST" | cut -c1-40)" --commit-message "Build $(printf '%s' "$DIGEST" | cut -c1-12)"; }
+
+site_preview() {
+  local p; p=$(project); site_ready
+  say "Uploading a preview. It does not touch $(setting SITE_URL)."
+  upload "$p" preview || die "the preview was not uploaded."
+  printf '%s' "$DIGEST" > .site-state/previewed
+  say "Anyone with the preview address can open it, unless you turned on the access policy (docs/CLOUDFLARE-PAGES.md)."
+  say "When you have read it through: ./hf site release"
+}
+
+site_release() {
+  local p site answer; p=$(project); site=$(setting SITE_URL)
+  site_ready
+  [ "$DIGEST" = "$(cat .site-state/previewed 2>/dev/null)" ] || die "upload this exact build as a preview first: ./hf site preview"
+  site_changes
+  say ""; say "This replaces the public site at $site for everyone on the internet."
+  printf 'Type PUBLISH %s to approve: ' "${site#https://}"; read -r answer || answer=
+  [ "$answer" = "PUBLISH ${site#https://}" ] || die "nothing was published."
+  upload "$p" main || die "the upload did not finish. The previous version stays online."
+  cp .site-state/records .site-state/released-records
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%MZ)" "$DIGEST" >> .site-state/releases
+  say "Released. If you removed something private or withdrawn, also run: ./hf site purge"
+}
+
+site_purge() {
+  # Old versions stay reachable at their own addresses until they are deleted.
+  local p id list answer count=0; p=$(project)
+  list=$(for e in production preview; do wrangler pages deployment list --project-name "$p" --environment "$e" --json | node_json_ids; done)
+  [ -n "$list" ] || { say "There are no older versions."; return; }
+  say "This deletes $(printf '%s\n' "$list" | wc -l | tr -d ' ') older versions from Cloudflare. The newest release and preview stay."
+  printf 'Type DELETE to go on: '; read -r answer || answer=
+  [ "$answer" = DELETE ] || die "nothing was deleted."
+  for id in $list; do wrangler pages deployment delete "$id" --project-name "$p" --force >/dev/null && count=$((count + 1)); done
+  say "Deleted $count."
+}
+# Every id except the first, which is the newest.
+node_json_ids() { grep -oE '"Id": *"[^"]+"' | sed 's/.*"\([^"]*\)"$/\1/' | tail -n +2; }
+
+site_command() {
+  case "${1:-}" in
+    setup) site_setup ;;
+    build) site_build ;;
+    check) site_check || die "the build is not safe to publish." ;;
+    view) [ -e site/build/index.html ] || die "run ./hf site build first."; site_image humane-future-pages uploader; dc --profile site up -d --no-deps site-view; say "http://127.0.0.1:$(setting PREVIEW_PORT)   To stop: ./hf site hide" ;;
+    hide) dc --profile site rm -sf site-view ;;
+    preview) site_preview ;;
+    release) site_release ;;
+    purge) site_purge ;;
+    *) cat <<'EOF'
+Usage: ./hf site <command>
+
+  setup      Connect a Cloudflare Pages project. Uploads nothing.
+  build      Save the public site as files, then check them against the database
+  check      Check the build again
+  view       Open the build on this computer only. "hide" stops it.
+  preview    Upload the checked build to a preview address
+  release    Put that same build on the public site, after your typed approval
+  purge      Delete older versions from Cloudflare
+EOF
+    ;;
+  esac
 }
 
 remember() { printf '%s %s\n' "$(git rev-parse HEAD)" "$(setting HF_TAG)" > "$STATE"; }
@@ -293,7 +456,8 @@ case "${1:-help}" in
   preflight) preflight ;;
   setup) setup ;;
   start) [ -n "$(setting HF_TAG)" ] || set_value HF_TAG "$(git describe --tags --always)"; docker image inspect "humane-future-web:$(setting HF_TAG)" >/dev/null 2>&1 || build; wait_healthy; say "Site:  http://127.0.0.1:$(setting WEB_PORT)"; say "Admin: http://127.0.0.1:$(setting ADMIN_PORT)/admin" ;;
-  stop) dc --profile tunnel stop ;;
+  stop) dc --profile tunnel --profile site stop ;;
+  site) site_command "${2:-}" ;;
   tailscale) tailscale_help ;;
   tunnel) tunnel_setup "${2:-}" ;;
   check) release_check ;;
@@ -323,9 +487,7 @@ Usage: ./hf <command>
   start | stop       Start or stop the site
   check              Prove that the public site cannot reach anything private
   tailscale          Show how to open the admin area privately, on a free port
-  tunnel <domain>    Prepare Cloudflare Tunnel without starting it
-  publish            Make the site public, after checks and your typed approval
-  unpublish          Take the public site offline at once
+  site               Build, preview and release the public site on Cloudflare Pages
   status | logs      See what is running
   admin <username>   Create an administrator, or reset one who is locked out
   import <file>      Add a research pack to the review queue
@@ -335,6 +497,8 @@ Usage: ./hf <command>
   restore <name>     Replace the database and files with a backup
   update <version>   Back up, then move to a release
   rollback           Return to the version before the last update
+
+Only with HOSTING=tunnel: tunnel <domain>, publish, unpublish
 EOF
   ;;
 esac
