@@ -1,0 +1,137 @@
+# Production. Use through ./hf, which supplies production.env.
+# Every published port is bound to 127.0.0.1. The database publishes none.
+name: humane-future
+
+x-hardening: &hardening
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-owner-db: &owner-db
+  DATABASE_URL: postgresql://humane:${POSTGRES_PASSWORD:?Run ./hf setup first}@db:5432/humane
+
+x-app-env: &app-env
+  APP_ENV: production
+  PUBLIC_DATABASE_URL: postgresql://hf_public:${PUBLIC_DB_PASSWORD:?Run ./hf setup first}@db:5432/humane
+  INTAKE_DATABASE_URL: postgresql://hf_intake:${INTAKE_DB_PASSWORD:?Run ./hf setup first}@db:5432/humane
+  APP_SECRET: ${APP_SECRET:?Run ./hf setup first}
+  ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
+  TRUST_PROXY: ${TRUST_PROXY:-false}
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: humane
+      POSTGRES_DB: humane
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./hf setup first}
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    networks: [database]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 128m
+    mem_limit: 1g
+    stop_grace_period: 1m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U humane -d humane"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  migrate:
+    <<: *hardening
+    image: humane-future-tools:${HF_TAG:-local}
+    build: { context: ., target: tools }
+    restart: "no"
+    command: ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node_modules/.bin/tsx scripts/db-roles.ts && node_modules/.bin/tsx scripts/seed-reference.ts"]
+    environment: { <<: [*app-env, *owner-db] }
+    networks: [database]
+    tmpfs: ["/tmp"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    <<: *hardening
+    image: humane-future-web:${HF_TAG:-local}
+    build: { context: ., target: web }
+    environment:
+      <<: *app-env
+      SITE_MODE: public
+      SITE_URL: ${SITE_URL:-http://127.0.0.1:3480}
+    ports: ["127.0.0.1:${WEB_PORT:-3480}:3000"]
+    volumes: ["public-files:/data/public:ro"]
+    tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
+    networks: [database, edge]
+    mem_limit: 768m
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck: &health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+  admin:
+    <<: *hardening
+    image: humane-future-admin:${HF_TAG:-local}
+    build: { context: ., target: admin }
+    environment:
+      <<: [*app-env, *owner-db]
+      SITE_MODE: admin
+      SITE_URL: ${SITE_URL:-http://127.0.0.1:3480}
+      COOKIE_SECURE: ${ADMIN_COOKIE_SECURE:-true}
+      REQUIRE_SECOND_REVIEWER: ${REQUIRE_SECOND_REVIEWER:-false}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+    ports: ["127.0.0.1:${ADMIN_PORT:-3481}:3000"]
+    volumes: ["public-files:/data/public", "private-files:/data/private", "${BACKUP_PATH:-./backups}:/backups"]
+    tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
+    networks: [database, edge]
+    mem_limit: 1g
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck: *health
+
+  jobs:
+    <<: *hardening
+    image: humane-future-tools:${HF_TAG:-local}
+    environment:
+      <<: [*app-env, *owner-db]
+      BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-9}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+    volumes: ["public-files:/data/public", "private-files:/data/private", "${BACKUP_PATH:-./backups}:/backups"]
+    tmpfs: ["/tmp"]
+    networks: [database, edge]
+    mem_limit: 768m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      # The worker touches this file after each successful round. Unhealthy means backups are failing.
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/jobs-ok -mmin -60 2>/dev/null)\""]
+      interval: 5m
+      timeout: 10s
+      start_period: 2m
+      start_interval: 3s
+
+networks:
+  # No route to the internet and no published ports.
+  database: { internal: true }
+  edge: {}
+
+volumes:
+  db-data: {}
+  public-files: {}
+  private-files: {}

@@ -1,0 +1,20 @@
+.git
+.github
+.githooks
+.next
+node_modules
+src/generated
+# Never let secrets or private data into an image
+.env*
+*.env
+private-data
+data
+backups
+docs
+tests
+coverage
+playwright-report
+test-results
+*.log
+*.dump
+compose*.yaml

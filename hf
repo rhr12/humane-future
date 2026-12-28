@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+# Runs the production copy of Humane Future on this computer. Works with the Bash that ships with macOS.
+set -euo pipefail
+cd "$(dirname "$0")"
+ENV_FILE=production.env
+STATE=.hf-state
+say() { printf '%s\n' "$*"; }
+die() { printf 'Stopped: %s\n' "$*" >&2; exit 1; }
+setting() { [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -1 || true; }
+dc() {
+  [ -f "$ENV_FILE" ] || die "production.env is missing. Run ./hf setup first."
+  docker compose --env-file "$ENV_FILE" -f compose.yaml "$@"
+}
+port_busy() { if command -v lsof >/dev/null 2>&1; then lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; else (exec 3<>"/dev/tcp/127.0.0.1/$1") >/dev/null 2>&1; fi; }
+set_value() { # name value
+  grep -v "^$1=" "$ENV_FILE" > "$ENV_FILE.new" || true
+  printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE.new"
+  chmod 600 "$ENV_FILE.new"; mv "$ENV_FILE.new" "$ENV_FILE"
+}
+wait_healthy() {
+  dc up -d --wait --wait-timeout 180 || { dc ps; die "a service did not become healthy. See: ./hf logs"; }
+}
+build() { dc build --pull migrate web admin; }
+
+preflight() {
+  # Reads only. Starts, stops and changes nothing.
+  local problems=0 free name p
+  say "Computer:   $(uname -sm)"
+  command -v docker >/dev/null || die "Docker is not installed or not on the PATH."
+  docker info >/dev/null 2>&1 || die "Docker is not running."
+  say "Docker:     $(docker version --format '{{.Server.Version}}'), $(docker info --format '{{.Architecture}}, {{.NCPU}} CPUs')"
+  docker compose version >/dev/null 2>&1 || die "Docker Compose is not available."
+  say "Compose:    $(docker compose version --short)"
+  free=$(df -k . | awk 'NR==2 {print int($4/1048576)}')
+  say "Free disk:  ${free} GB"
+  [ "$free" -ge 10 ] || { say "  Warning: at least 10 GB is recommended."; problems=1; }
+  say ""
+  say "Compose projects already here (left alone):"
+  docker compose ls --all 2>/dev/null | sed 's/^/  /'
+  if docker compose ls --all --format json 2>/dev/null | grep -q '"Name":"humane-future"'; then
+    say "  humane-future exists already: this is an existing installation."
+  else
+    for name in db-data public-files private-files; do
+      if docker volume inspect "humane-future_$name" >/dev/null 2>&1; then say "  Warning: a volume called humane-future_$name exists. It would be reused."; problems=1; fi
+    done
+    say ""
+    for p in "${WEB_PORT:-$(setting WEB_PORT)}" "${ADMIN_PORT:-$(setting ADMIN_PORT)}"; do
+      [ -n "$p" ] || continue
+      if port_busy "$p"; then say "Port $p:  in use. Choose another in production.env."; problems=1; else say "Port $p:  free"; fi
+    done
+  fi
+  say ""
+  if [ "$problems" = 0 ]; then say "Ready."; else say "Look at the warnings above before going on."; return 1; fi
+}
+
+setup() {
+  [ ! -e "$ENV_FILE" ] || die "production.env already exists. It was not changed."
+  command -v openssl >/dev/null || die "openssl is needed to create passwords."
+  local web=3480 admin
+  while port_busy "$web"; do web=$((web + 1)); done
+  admin=$((web + 1)); while port_busy "$admin"; do admin=$((admin + 1)); done
+  umask 077
+  cat > "$ENV_FILE" <<EOF
+# Production settings for this computer. Never commit or share this file.
+# Keep a copy of APP_SECRET in a password manager: without it, encrypted messages,
+# subscriber addresses and two-step sign-in keys in a backup cannot be read.
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+PUBLIC_DB_PASSWORD=$(openssl rand -hex 24)
+INTAKE_DB_PASSWORD=$(openssl rand -hex 24)
+APP_SECRET=$(openssl rand -hex 32)
+
+# Both ports are bound to 127.0.0.1 only.
+WEB_PORT=$web
+ADMIN_PORT=$admin
+SITE_URL=http://127.0.0.1:$web
+BACKUP_PATH=./backups
+
+# Keep false until you have decided to launch publicly.
+ALLOW_INDEXING=false
+# true only behind a reverse proxy that sets X-Forwarded-For itself.
+TRUST_PROXY=false
+# true once a second person can review.
+REQUIRE_SECOND_REVIEWER=false
+# Must be true when the admin site is opened over HTTPS, as with Tailscale Serve.
+ADMIN_COOKIE_SECURE=true
+
+BACKUP_HOUR_UTC=9
+BACKUP_KEEP=14
+# Optional: a "push" monitor address that expects one ping a day.
+BACKUP_PING_URL=
+# Optional outgoing mail. Every message still needs a person's approval.
+SMTP_URL=
+MAIL_FROM=
+EOF
+  mkdir -p backups && chmod 700 backups
+  # Docker Desktop maps file ownership by itself. On Linux the containers' user (1000) must own the folder.
+  if [ "$(uname)" = Linux ] && [ "$(id -u)" != 1000 ]; then
+    chown 1000:1000 backups 2>/dev/null || say "Run this once so backups can be written: sudo chown 1000:1000 backups"
+  fi
+  say "Wrote production.env with random passwords. Site port $web, admin port $admin."
+  say "Next: ./hf preflight, then ./hf start"
+}
+
+remember() { printf '%s %s\n' "$(git rev-parse HEAD)" "$(setting HF_TAG)" > "$STATE"; }
+
+update() {
+  local target="${1:-}" safety tag
+  [ -n "$target" ] || die "say which version, for example: ./hf update v0.2.0"
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || die "tracked files have local changes. Commit or undo them first."
+  git fetch --tags origin
+  git rev-parse -q --verify "$target^{commit}" >/dev/null || die "there is no version called $target."
+  say "Saving a backup first."
+  safety=$(dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts create before-update | tail -1)
+  say "Backup: $safety"
+  remember; printf '%s\n' "$safety" >> "$STATE"
+  git checkout -q --detach "$target"
+  tag=$(git describe --tags --always)
+  set_value HF_TAG "$tag"
+  build && wait_healthy
+  say "Now running $tag. To go back: ./hf rollback"
+}
+
+rollback() {
+  [ -f "$STATE" ] || die "there is no earlier version recorded here."
+  local commit tag safety answer
+  read -r commit tag < "$STATE" || true
+  safety=$(sed -n 2p "$STATE")
+  say "This returns to ${tag:-$commit}."
+  git checkout -q --detach "$commit"
+  set_value HF_TAG "${tag:-local}"
+  printf 'Also restore the database saved before the update (%s)?\nAnything recorded since then would be lost. Needed only if the new version changed the database. [y/N] ' "$safety"
+  read -r answer || answer=n
+  if [ "$answer" = y ] || [ "$answer" = Y ]; then
+    dc stop web admin
+    dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts restore "$safety"
+  fi
+  docker image inspect "humane-future-web:${tag:-local}" >/dev/null 2>&1 || build
+  wait_healthy
+  say "Rolled back."
+}
+
+case "${1:-help}" in
+  preflight) preflight ;;
+  setup) setup ;;
+  start) [ -n "$(setting HF_TAG)" ] || set_value HF_TAG "$(git describe --tags --always)"; docker image inspect "humane-future-web:$(setting HF_TAG)" >/dev/null 2>&1 || build; wait_healthy; say "Site:  http://127.0.0.1:$(setting WEB_PORT)"; say "Admin: http://127.0.0.1:$(setting ADMIN_PORT)/admin" ;;
+  stop) dc stop ;;
+  status) dc ps ;;
+  logs) shift; dc logs --tail 200 "$@" ;;
+  admin) [ -n "${2:-}" ] || die "say which username, for example: ./hf admin fern"; dc exec -T jobs node_modules/.bin/tsx scripts/admin-create.ts "$2" ;;
+  import) [ -f "${2:-}" ] || die "say which file, for example: ./hf import private-data/research.json"; dc exec -T jobs sh -c 'cat > /tmp/pack.json && node_modules/.bin/tsx scripts/import-research.ts /tmp/pack.json; code=$?; rm -f /tmp/pack.json; exit $code' < "$2" ;;
+  legislators) dc exec -T jobs node_modules/.bin/tsx scripts/update-legislators.ts ;;
+  backup) dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts create ;;
+  backups) dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts list ;;
+  verify) dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts verify "${2:?name a backup}" ;;
+  restore)
+    [ -n "${2:-}" ] || die "name a backup. See: ./hf backups"
+    printf 'This replaces every record with %s. Type RESTORE to go on: ' "$2"; read -r answer
+    [ "$answer" = RESTORE ] || die "nothing was changed."
+    dc stop web admin; dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts restore "$2" || { dc start web admin; die "the restore failed and the database was not changed."; }
+    wait_healthy ;;
+  update) update "${2:-}" ;;
+  rollback) rollback ;;
+  *) cat <<'EOF'
+Usage: ./hf <command>
+
+  preflight          Check this computer. Reads only.
+  setup              Write production.env with random passwords and free ports
+  start | stop       Start or stop the site
+  status | logs      See what is running
+  admin <username>   Create an administrator, or reset one who is locked out
+  import <file>      Add a research pack to the review queue
+  legislators        Refresh members of Congress
+  backup | backups   Make or list backups
+  verify <name>      Check a backup
+  restore <name>     Replace the database and files with a backup
+  update <version>   Back up, then move to a release
+  rollback           Return to the version before the last update
+EOF
+  ;;
+esac
