@@ -122,7 +122,7 @@ update() {
 
 rollback() {
   [ -f "$STATE" ] || die "there is no earlier version recorded here."
-  local commit tag safety answer
+  local commit tag safety answer restore_failed=
   read -r commit tag < "$STATE" || true
   safety=$(sed -n 2p "$STATE")
   say "This returns to ${tag:-$commit}."
@@ -132,10 +132,14 @@ rollback() {
   read -r answer || answer=n
   if [ "$answer" = y ] || [ "$answer" = Y ]; then
     dc stop web admin
-    dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts restore "$safety"
+    dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts restore "$safety" || {
+      restore_failed=1
+      say "The restore did not finish. Starting the earlier version anyway."
+    }
   fi
   docker image inspect "humane-future-web:${tag:-local}" >/dev/null 2>&1 || build
   wait_healthy
+  [ -z "$restore_failed" ] || die "the earlier version is running, but the restore did not finish. See the message above."
   say "Rolled back."
 }
 
