@@ -3,13 +3,13 @@
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:3490").origin;
 const alsoExternal = process.argv.includes("--external");
 const seen = new Map([["/", "start"]]), queue = ["/"], external = new Map(), broken = [], anchors = [], ids = new Map();
-const decode = (s) => s.replace(/&amp;/g, "&").replace(/&#x27;/g, "'");
+const decode = (s) => s.replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 async function visit(path) {
   const res = await fetch(base + path, { redirect: "manual", signal: AbortSignal.timeout(30_000) }).catch((e) => ({ status: String(e.message), headers: new Headers() }));
   if (res.status >= 300 && res.status < 400) return add(res.headers.get("location"), path, path);
   if (res.status !== 200) return broken.push(`${res.status} ${path} (linked from ${seen.get(path)})`);
   if (!res.headers.get("content-type")?.includes("text/html")) return res.body?.cancel();
-  const html = (await res.text()).replace(/<script[\s\S]*?<\/script>/g, "");
+  const html = (await res.text()).split("<script").map((part, i) => (i ? part.slice(part.indexOf("</script>") + 9) : part)).join("");
   ids.set(path, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => decode(m[1]))));
   for (const m of html.matchAll(/<a\s[^>]*href="([^"]*)"/g)) add(decode(m[1]), path, path);
 }

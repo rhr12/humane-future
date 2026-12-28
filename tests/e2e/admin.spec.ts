@@ -85,7 +85,7 @@ test("a private reply is redacted, checked and approved before anyone can read i
   await page.getByRole("link", { name: "Prepare or manage the public version" }).click();
 
   const publicPage = "/accountability/demo-brindle-ingredient-testing";
-  const visible = async () => (await (await page.request.get(publicPage)).text()).replace(/<script[\s\S]*?<\/script>/g, "");
+  const visible = async () => (await page.request.get(publicPage)).text() /* scripts included: a leak there counts too */;
   await page.getByRole("button", { name: "Suggest redactions" }).click();
   await page.getByRole("button", { name: "Save draft" }).click();
   await page.getByRole("button", { name: "Approve public version" }).click();

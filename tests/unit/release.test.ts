@@ -8,7 +8,7 @@ import { thirdParties } from "@/content/about";
 import { decrypt, encrypt } from "@/lib/crypto";
 import { proxy } from "@/proxy";
 
-const token = "0123456789abcdef0123456789abcdef";
+const token = "0123456789abcdef".repeat(2);
 function visit(address: string, headers: Record<string, string> = {}, env: Record<string, string> = {}) {
   for (const [k, v] of Object.entries({ APP_ENV: "production", SITE_MODE: "public", SITE_URL: "https://example.org", CF_WEB_ANALYTICS_TOKEN: token, ...env })) vi.stubEnv(k, v);
   return proxy(new NextRequest(address, { headers }));
