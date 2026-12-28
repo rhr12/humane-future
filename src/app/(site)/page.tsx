@@ -31,7 +31,7 @@ export default async function Home() {
   return (
     <>
       <section className="on-photo relative isolate flex min-h-[max(34rem,calc(100svh-5rem))] items-end overflow-hidden bg-[#1c2f20] text-white">
-        <Image src="/images/hero-rabbit.jpg" alt="A wild cottontail rabbit resting in long grass at the edge of shade" fill priority quality={78} sizes="100vw" className="hero-photo -z-20 origin-[0%_60%] scale-[1.1] object-cover object-[33%_42%] md:object-[60%_42%]" />
+        <Image src="/images/hero-rabbit.jpg" alt="A wild cottontail rabbit resting in long grass at the edge of shade" fill priority quality={78} sizes="100vw" className="hero-photo -z-20 origin-[0%_60%] scale-[1.1] object-cover object-[43%_42%] md:object-[60%_42%]" />
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,#0d1c12e6_0%,#0d1c12b8_38%,#0d1c1226_72%,transparent),linear-gradient(0deg,#0d1c12cc,transparent_55%)]" />
         <div className="wrap hero-copy pb-14 pt-28 md:pb-20">
           <Mark className="h-20 w-20 md:h-24 md:w-24" id="mark-hero" />

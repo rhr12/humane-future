@@ -66,6 +66,8 @@ jobs:
       - name: Start the production stack and check it
         run: |
           ./hf setup
+          sudo chown 1000:1000 backups
+          ./hf preflight
           ./hf start
           curl -fsS http://127.0.0.1:3480/api/health
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3480/admin)" = 404
