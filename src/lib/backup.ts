@@ -44,21 +44,23 @@ export async function createBackup(kind: BackupKind) {
 export async function archiveFiles(name: string) {
   const file = `${backupPath(name)}.files.tar.gz`;
   const root = path.resolve(env.dataDir);
-  await mkdir(root, { recursive: true });
-  await run("tar", ["-czf", `${file}.part`, "-C", root, "."], { timeout: 900_000 });
+  for (const area of ["public", "private"]) await mkdir(path.join(root, area), { recursive: true });
+  await run("tar", ["-czf", `${file}.part`, "-C", root, "public", "private"], { timeout: 900_000 });
   await chmod(`${file}.part`, 0o600);
   await rename(`${file}.part`, file);
   await writeFile(`${file}.sha256`, await digest(file), { mode: 0o600 });
 }
 
-/** Command line only: puts back the files that belong to a backup. Existing files are kept unless replaced. */
-export async function restoreFiles(name: string) {
+/** Checks the archive that belongs to a backup. False if the backup has none. */
+export async function verifyFiles(name: string) {
   const file = `${backupPath(name)}.files.tar.gz`;
   if (!(await stat(file).catch(() => null))) return false;
   if ((await digest(file)) !== (await readFile(`${file}.sha256`, "utf8")).trim()) throw new Error("The file archive is damaged: its checksum does not match.");
-  await run("tar", ["-xzf", file, "-C", path.resolve(env.dataDir)], { timeout: 900_000 });
   return true;
 }
+
+/** Command line only. Files with the same name are replaced; others are kept. */
+export const restoreFiles = (name: string) => run("tar", ["-xzf", `${backupPath(name)}.files.tar.gz`, "-C", path.resolve(env.dataDir)], { timeout: 900_000 });
 
 export async function listBackups() {
   const names = await readdir(path.resolve(env.backupDir)).catch(() => [] as string[]);

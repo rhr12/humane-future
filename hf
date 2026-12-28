@@ -156,7 +156,7 @@ case "${1:-help}" in
     [ -n "${2:-}" ] || die "name a backup. See: ./hf backups"
     printf 'This replaces every record with %s. Type RESTORE to go on: ' "$2"; read -r answer
     [ "$answer" = RESTORE ] || die "nothing was changed."
-    dc stop web admin; dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts restore "$2" || { dc start web admin; die "the restore failed and the database was not changed."; }
+    dc stop web admin; dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts restore "$2" || { dc start web admin; die "the restore did not finish. The message above says what was and was not restored."; }
     wait_healthy ;;
   update) update "${2:-}" ;;
   rollback) rollback ;;

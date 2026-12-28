@@ -4,7 +4,7 @@
  */
 import "dotenv/config";
 import { audit } from "../src/lib/audit";
-import { archiveFiles, createBackup, listBackups, restoreBackup, restoreFiles, verifyBackup } from "../src/lib/backup";
+import { archiveFiles, createBackup, listBackups, restoreBackup, restoreFiles, verifyBackup, verifyFiles } from "../src/lib/backup";
 import { db } from "../src/lib/db";
 
 const [command, arg] = process.argv.slice(2);
@@ -18,13 +18,15 @@ try {
     for (const b of await listBackups()) console.log(`${b.name}  ${(b.size / 1024).toFixed(0)} KB`);
   } else if (command === "verify" && arg) {
     await verifyBackup(arg);
-    console.log("Intact.");
+    console.log((await verifyFiles(arg)) ? "Database and files are intact." : "The database backup is intact. It has no file archive.");
   } else if (command === "restore" && arg) {
+    const files = await verifyFiles(arg); // before anything is touched
     const safety = await restoreBackup(arg);
-    const files = await restoreFiles(arg);
+    console.log(`The database is restored. Its previous state was saved as ${safety}.`);
+    if (files) await restoreFiles(arg);
     await db().session.deleteMany({});
     await audit(null, "backup.restored", { type: "backups", id: arg }, `From the command line. Previous state saved as ${safety}`);
-    console.log(`Restored ${arg}${files ? " and its files" : " (it has no file archive)"}.\nThe previous state was saved as ${safety}.`);
+    console.log(files ? "The uploaded files are restored." : "This backup has no file archive, so uploaded files were left as they are.");
   } else {
     console.error("Usage: backup create | list | verify <name> | restore <name>");
     process.exitCode = 1;

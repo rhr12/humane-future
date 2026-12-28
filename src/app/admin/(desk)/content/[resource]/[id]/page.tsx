@@ -95,7 +95,7 @@ export default async function Edit({ params }: Props) {
         </Panel>
       )}
       {history.length > 0 && (
-        <Panel title="Review history" id="history"><ul className="rule-list">{history.map((h) => <li key={h.id} className="py-3"><span className="font-semibold">{h.action.charAt(0) + h.action.slice(1).toLowerCase()}</span> by {h.user?.displayName ?? "a former member"}, <DateText date={h.createdAt} style="medium" />{h.comment && <p className="mt-1 max-w-[70ch] text-muted">{h.comment}</p>}</li>)}</ul></Panel>
+        <Panel title="Review history" id="history"><ul className="rule-list">{history.map((h) => <li key={h.id} className="py-3"><span className="font-semibold">{h.action.charAt(0) + h.action.slice(1).toLowerCase()}</span> by {h.user?.displayName ?? (h.comment?.startsWith("Imported") ? "the research import" : "a former member")}, <DateText date={h.createdAt} style="medium" />{h.comment && <p className="mt-1 max-w-[70ch] text-muted">{h.comment}</p>}</li>)}</ul></Panel>
       )}
       {can(user.role, allowed.remove) && editable && (
         <div className="mt-14 border-t border-line pt-6">
@@ -122,7 +122,7 @@ async function Children({ child, parent, id, user, live }: { child: Resource; pa
         <ul className="rule-list">{rows.map((row) => (
           <li key={row.id} className="grid gap-x-6 py-3 md:grid-cols-[1.3fr_1fr]">
             <Link className="link" href={`/admin/content/${child.key}/${row.id}`}>{cell(child, child.title, row[child.title])}</Link>
-            <span className="text-muted">{child.columns.filter((c) => c !== child.title).map((c) => cell(child, c, row[c], lookups)).filter((x) => x !== "—").join(", ")}</span>
+            <span className="text-muted">{child.columns.filter((c) => c !== child.title).map((c) => cell(child, c, row[c], lookups)).filter((x) => x !== "—").join(". ")}</span>
           </li>))}</ul>
       )}
       {rows.length === 0 && <p className="text-muted">None recorded.</p>}
