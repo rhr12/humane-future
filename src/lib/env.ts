@@ -1,0 +1,61 @@
+/** Central access to configuration. Values are read lazily so builds need no secrets. */
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable ${name}. See .env.example.`);
+  return value;
+}
+
+export const env = {
+  get isProduction() {
+    return process.env.APP_ENV === "production";
+  },
+  /** "public" never serves /admin and never holds owner database credentials. */
+  get adminEnabled() {
+    return process.env.SITE_MODE === "admin";
+  },
+  get siteUrl() {
+    return (process.env.SITE_URL ?? "http://127.0.0.1:3480").replace(/\/$/, "");
+  },
+  /** Demonstration records can never be shown in production. */
+  get showDemo() {
+    return process.env.SHOW_DEMO_DATA === "true" && !this.isProduction;
+  },
+  get allowIndexing() {
+    return process.env.ALLOW_INDEXING === "true" && this.isProduction;
+  },
+  get databaseUrl() {
+    return required("DATABASE_URL");
+  },
+  get publicDatabaseUrl() {
+    return required("PUBLIC_DATABASE_URL");
+  },
+  get intakeDatabaseUrl() {
+    return required("INTAKE_DATABASE_URL");
+  },
+  get appSecret() {
+    const secret = required("APP_SECRET");
+    if (secret.length < 32) throw new Error("APP_SECRET must be at least 32 characters.");
+    return secret;
+  },
+  get dataDir() {
+    return process.env.DATA_DIR ?? "./data";
+  },
+  get backupDir() {
+    return process.env.BACKUP_DIR ?? "./backups";
+  },
+  get trustProxy() {
+    return process.env.TRUST_PROXY === "true";
+  },
+  get secureCookies() {
+    return process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : this.isProduction;
+  },
+  get requireSecondReviewer() {
+    return process.env.REQUIRE_SECOND_REVIEWER === "true";
+  },
+  get smtpUrl() {
+    return process.env.SMTP_URL || null;
+  },
+  get mailFrom() {
+    return process.env.MAIL_FROM || null;
+  },
+};
