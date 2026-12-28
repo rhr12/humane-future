@@ -30,14 +30,16 @@ export default async function Petitions({ searchParams }: { searchParams: Promis
                   <p className="mt-3 max-w-[64ch]">{x.description}</p>
                   {x.campaignStatus === "ACTIVE" && <External href={x.petitionUrl} className="btn mt-5">Open the official page</External>}
                 </div>
-                <dl className="grid content-start gap-x-6 gap-y-3 text-[.9688rem] sm:grid-cols-2">
-                  <div><dt className="font-semibold">Signatures</dt><dd>{x.signatureCount !== null ? <>{formatNumber(x.signatureCount)}<span className="hint block">counted <DateText date={x.signatureCheckedAt} style="medium" /></span></> : "Not published by the organizer"}</dd></div>
-                  <div><dt className="font-semibold">Goal</dt><dd>{x.signatureGoal ? formatNumber(x.signatureGoal) : "Not stated"}</dd></div>
-                  <div><dt className="font-semibold">Deadline</dt><dd>{x.deadline ? <DateText date={x.deadline} /> : "Not stated"}</dd></div>
-                  <div><dt className="font-semibold">Who can take part</dt><dd>{x.eligibility}</dd></div>
-                  {x.signatureCount !== null && !!x.signatureGoal && <div className="sm:col-span-2"><progress className="h-2 w-full accent-[var(--brand)]" value={x.signatureCount} max={x.signatureGoal} aria-label={`${formatNumber(x.signatureCount)} of ${formatNumber(x.signatureGoal)} signatures`} /></div>}
-                  <div className="sm:col-span-2"><Checked date={x.verifiedAt} /></div>
-                </dl>
+                <div className="space-y-4">
+                  <dl className="grid gap-x-6 gap-y-3 text-[.9688rem] sm:grid-cols-2">
+                    <div><dt className="font-semibold">Signatures</dt><dd>{x.signatureCount !== null ? <>{formatNumber(x.signatureCount)}<span className="hint block">counted <DateText date={x.signatureCheckedAt} style="medium" /></span></> : "Not published by the organizer"}</dd></div>
+                    <div><dt className="font-semibold">Goal</dt><dd>{x.signatureGoal ? formatNumber(x.signatureGoal) : "Not stated"}</dd></div>
+                    <div><dt className="font-semibold">Deadline</dt><dd>{x.deadline ? <DateText date={x.deadline} /> : "Not stated"}</dd></div>
+                    <div><dt className="font-semibold">Who can take part</dt><dd>{x.eligibility}</dd></div>
+                  </dl>
+                  {x.signatureCount !== null && !!x.signatureGoal && <div><progress className="h-2 w-full accent-[var(--brand)]" value={x.signatureCount} max={x.signatureGoal} aria-label={`${formatNumber(x.signatureCount)} of ${formatNumber(x.signatureGoal)} signatures`} /></div>}
+                  <div><Checked date={x.verifiedAt} /></div>
+                </div>
               </li>
             ))}
           </ul>

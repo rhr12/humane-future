@@ -6,6 +6,8 @@ const KEY = "hf-checklist";
 export function Checklist({ groups }: { groups: [string, string[]][] }) {
   const [done, setDone] = useState<string[]>([]);
   useEffect(() => {
+    // Saved ticks exist only in the browser, so they can be read only after hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     try { setDone(JSON.parse(localStorage.getItem(KEY) ?? "[]")); } catch {}
   }, []);
   const save = (next: string[]) => { setDone(next); try { localStorage.setItem(KEY, JSON.stringify(next)); } catch {} };

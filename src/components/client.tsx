@@ -125,6 +125,8 @@ export function ShareButton({ title }: { title: string }) {
   const [url, setUrl] = useState("");
   const [native, setNative] = useState(false);
   useEffect(() => {
+    // The address and share support are known only in the browser, after hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setUrl(window.location.origin + window.location.pathname);
     setNative(typeof navigator.share === "function");
   }, []);

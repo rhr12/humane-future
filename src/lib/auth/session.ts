@@ -6,9 +6,8 @@ import { randomToken, sha256 } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { can, type Permission } from "./permissions";
+import { ABSOLUTE_HOURS, IDLE_MINUTES } from "./session-limits";
 
-export const IDLE_MINUTES = 60;
-export const ABSOLUTE_HOURS = 12;
 
 export type StaffUser = Pick<User, "id" | "username" | "displayName" | "role" | "totpEnabled">;
 

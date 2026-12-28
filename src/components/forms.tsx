@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { manageSubscription, sendContact, subscribe } from "@/app/(site)/actions";
 import { TOPICS, type FormState } from "@/lib/validation";
@@ -39,7 +40,7 @@ export function NewsletterForm() {
       </div>
       <div>
         <label className="flex items-start gap-3 text-[.9688rem]"><input type="checkbox" name="consent" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand)]" aria-invalid={!!state.errors?.consent} aria-describedby={state.errors?.consent ? "nl-c-e" : undefined} />
-          <span>I am 13 or older and agree to receive occasional news by email. <a className="link" href="/about/privacy">Privacy policy</a></span></label>
+          <span>I am 13 or older and agree to receive occasional news by email. <Link className="link" href="/about/privacy">Privacy policy</Link></span></label>
         <ErrorText id="nl-c-e">{state.errors?.consent}</ErrorText>
       </div>
       <Result state={state} />

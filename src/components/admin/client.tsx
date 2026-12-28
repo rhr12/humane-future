@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { ActionState } from "@/lib/admin/act";
 import { CopyButton } from "@/components/client";
@@ -180,6 +180,7 @@ export function DayChart({ data, unit }: { data: { day: string; value: number }[
 }
 
 export function UploadForm() {
+  const router = useRouter();
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
   return (
     <form onSubmit={async (e) => {
@@ -189,7 +190,7 @@ export function UploadForm() {
       try {
         const res = await fetch("/api/admin/files", { method: "POST", body });
         const json = (await res.json()) as { id?: string; error?: string };
-        if (json.id) location.assign(`/admin/files/${json.id}`);
+        if (json.id) router.push(`/admin/files/${json.id}`);
         else setState({ error: json.error ?? "The upload failed." });
       } catch { setState({ error: "The upload did not finish. Check your connection and try again." }); }
     }}>

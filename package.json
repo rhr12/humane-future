@@ -11,12 +11,12 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 3490",
     "build": "prisma generate && next build",
-    "start": "next start -H 127.0.0.1 -p 3480",
+    "start": "node scripts/serve.mjs 3480",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "test:e2e": "playwright test",
+    "test:e2e": "tsx tests/e2e/setup.ts && playwright test",
     "check:secrets": "node scripts/check-sensitive.mjs",
     "check:links": "node scripts/check-links.mjs",
     "db:generate": "prisma generate",
@@ -29,7 +29,9 @@
     "import:research": "tsx scripts/import-research.ts",
     "admin:create": "tsx scripts/admin-create.ts",
     "postinstall": "prisma generate",
-    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
+    "backup": "tsx scripts/backup.ts",
+    "db:dev": "docker compose -f compose.dev.yaml up -d --wait"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

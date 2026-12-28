@@ -12,6 +12,9 @@ src/generated/
 # Secrets and environment. Only the example may be committed.
 .env
 .env.*
+production.env
+*.env.local
+/.hf-state
 !.env.example
 *.pem
 *.key

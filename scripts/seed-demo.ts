@@ -58,7 +58,7 @@ const brand = (slug: string, name: string, companyId: string | null, categories:
 const V: [F, F, F, F] = ["VERIFIED_NOT_TESTED", "VERIFIED_NOT_TESTED", "VERIFIED_NOT_TESTED", "VERIFIED_NOT_TESTED"];
 const certified = { certifications: { create: { certificationId: cert.id, state: "CERTIFIED" as const, listingUrl: ex("clear-meadow/directory"), verifiedAt: d("2026-11-12") } } };
 const okWhy = "Listed in the fictional Clear Meadow directory on 12 November 2026. The standard covers finished products, ingredients and suppliers.";
-const [moss, tidewell, pebble, sorrel, wren] = [
+const [moss, tidewell, pebble] = [
   await brand("moss-and-meadow", "Moss & Meadow", fernhollow.id, ["SKINCARE", "COSMETICS"], "VERIFIED_CRUELTY_FREE", okWhy, V, { ...certified, veganStatus: "FULLY_VEGAN", featured: true }),
   await brand("tidewell", "Tidewell", fernhollow.id, ["HAIRCARE", "PERSONAL_HYGIENE"], "VERIFIED_CRUELTY_FREE", okWhy, V, { ...certified, veganStatus: "SOME_VEGAN" }),
   await brand("pebble-and-pine", "Pebble & Pine", null, ["HOUSEHOLD_CLEANING"], "VERIFIED_CRUELTY_FREE", okWhy, V, { ...certified, veganStatus: "FULLY_VEGAN" }),

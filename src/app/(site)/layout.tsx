@@ -16,9 +16,9 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
     <>
       <a href="#main" className="btn sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50">Skip to main content</a>
       {env.showDemo && (
-        <p className="bg-sage px-4 py-2 text-center text-[.9375rem] font-medium text-[#17241b]">
+        <aside aria-label="Demonstration notice" className="bg-sage px-4 py-2 text-center text-[.9375rem] font-medium text-[#17241b]">
           Demonstration mode. Records tagged “Fictional demo” are invented and describe no real company.
-        </p>
+        </aside>
       )}
       <header className="sticky top-0 z-40 border-b border-line bg-bg">
         <div className="wrap relative flex min-h-[4.75rem] items-center justify-between gap-3 sm:gap-6">

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { resetConnections } from "./db";
@@ -34,9 +34,30 @@ export async function createBackup(kind: BackupKind) {
   const file = backupPath(name);
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   await run("pg_dump", ["--format=custom", "--schema=content", "--schema=internal", "--schema=public", `--file=${file}.part`], { env: pgEnv(), timeout: 300_000 });
+  await chmod(`${file}.part`, 0o600);
   await rename(`${file}.part`, file);
   await writeFile(`${file}.sha256`, await digest(file), { mode: 0o600 });
   return name;
+}
+
+/** Uploaded originals and approved public copies, saved beside the database backup of the same moment. */
+export async function archiveFiles(name: string) {
+  const file = `${backupPath(name)}.files.tar.gz`;
+  const root = path.resolve(env.dataDir);
+  await mkdir(root, { recursive: true });
+  await run("tar", ["-czf", `${file}.part`, "-C", root, "."], { timeout: 900_000 });
+  await chmod(`${file}.part`, 0o600);
+  await rename(`${file}.part`, file);
+  await writeFile(`${file}.sha256`, await digest(file), { mode: 0o600 });
+}
+
+/** Command line only: puts back the files that belong to a backup. Existing files are kept unless replaced. */
+export async function restoreFiles(name: string) {
+  const file = `${backupPath(name)}.files.tar.gz`;
+  if (!(await stat(file).catch(() => null))) return false;
+  if ((await digest(file)) !== (await readFile(`${file}.sha256`, "utf8")).trim()) throw new Error("The file archive is damaged: its checksum does not match.");
+  await run("tar", ["-xzf", file, "-C", path.resolve(env.dataDir)], { timeout: 900_000 });
+  return true;
 }
 
 export async function listBackups() {
@@ -65,6 +86,6 @@ export async function pruneScheduled(keep: number) {
   const old = (await listBackups()).filter((b) => b.name.includes("-scheduled")).slice(keep);
   for (const b of old) {
     await rm(backupPath(b.name));
-    await rm(`${backupPath(b.name)}.sha256`, { force: true });
+    for (const end of [".sha256", ".files.tar.gz", ".files.tar.gz.sha256"]) await rm(`${backupPath(b.name)}${end}`, { force: true });
   }
 }

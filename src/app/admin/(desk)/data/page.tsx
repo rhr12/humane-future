@@ -18,8 +18,8 @@ export default async function Data() {
       <Top title="Export and backups" />
       <Panel title="Export records" id="export">
         <p className="mb-5 max-w-[68ch] text-muted">Exports include drafts and, for correspondence, private text. Keep the files somewhere safe. Subscriber addresses, contact messages and staff accounts are never included.</p>
-        <p className="mb-6"><a className="btn" href="/api/admin/export?format=json">Everything as JSON</a></p>
-        <div className="scroll-x"><table className="table max-w-2xl"><tbody>{list.map((r) => <tr key={r.key}><th scope="row">{r.many}{r.read && <span className="font-normal text-muted"> (private)</span>}</th><td><a className="link" href={`/api/admin/export?type=${r.key}&format=csv`} aria-label={`${r.many} as CSV`}>CSV</a></td><td><a className="link" href={`/api/admin/export?type=${r.key}&format=json`} aria-label={`${r.many} as JSON`}>JSON</a></td></tr>)}</tbody></table></div>
+        <p className="mb-6"><a className="btn" download href="/api/admin/export?format=json">Everything as JSON</a></p>
+        <div className="scroll-x"><table className="table max-w-2xl"><tbody>{list.map((r) => <tr key={r.key}><th scope="row">{r.many}{r.read && <span className="font-normal text-muted"> (private)</span>}</th><td><a className="link" download href={`/api/admin/export?type=${r.key}&format=csv`} aria-label={`${r.many} as CSV`}>CSV</a></td><td><a className="link" download href={`/api/admin/export?type=${r.key}&format=json`} aria-label={`${r.many} as JSON`}>JSON</a></td></tr>)}</tbody></table></div>
       </Panel>
       {backups && (
         <Panel title="Database backups" id="backups">
