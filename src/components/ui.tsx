@@ -16,6 +16,7 @@ const ICONS: Record<string, ReactNode> = {
   question: <><circle cx="10" cy="10" r="8" /><path d="M7.800 7.800c.2-1.300 1.100-2 2.300-2s2.200.8 2.200 2c0 1.500-2.200 1.700-2.200 3.300M10.100 13.900v.1" /></>,
   exception: <><path d="M10 2.500 18 17H2z" /><path d="M10 8v4M10 14.300v.1" /></>,
   confirmed: <><path d="M6.700 2h6.600L18 6.700v6.600L13.300 18H6.700L2 13.300V6.700z" /><path d="M10 6v5M10 13.600v.1" /></>,
+  conflict: <path d="M2.500 7h13l-3.500-3.500M17.500 13h-13L8 16.500" />,
   search: <><circle cx="8.700" cy="8.700" r="5.700" /><path d="m13 13 4.500 4.500" /></>,
   dot: <circle cx="10" cy="10" r="4" fill="currentColor" />,
 };
@@ -110,6 +111,12 @@ export function Checked({ date, due, label = "Verified" }: { date: Date | null |
     </span>
   );
 }
+
+/** Shown wherever visitors are about to act on somebody else's website. */
+export function ThirdPartyNote({ what }: { what: string }) {
+  return <p className="max-w-[68ch] border-l-[3px] border-sage pl-5 text-[.9688rem] text-muted">{what} belong to other organizations and may collect your name, email address or location. Their privacy practices may differ from <Link className="link" href="/about/privacy">ours</Link>, so read their policy before you share anything. Under 18? Check with a parent or guardian first.</p>;
+}
+export const hostOf = (href: string | null | undefined) => { const u = safeUrl(href); return u?.startsWith("http") ? new URL(u).hostname.replace(/^www\./, "") : null; };
 
 export function External({ href, children, className = "link" }: { href: string | null | undefined; children: ReactNode; className?: string }) {
   const url = safeUrl(href);

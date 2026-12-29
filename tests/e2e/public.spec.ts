@@ -8,7 +8,7 @@ test("every internal link and anchor works", () => {
 
 test("brands can be searched and filtered by address", async ({ page }) => {
   await page.goto("/brands");
-  await page.getByLabel("Classification").selectOption({ label: "Verified cruelty-free" });
+  await page.getByLabel("Classification").selectOption({ label: "Independently certified cruelty-free" });
   await page.getByRole("main").getByRole("button", { name: "Search" }).click();
   await expect(page).toHaveURL(/classification=VERIFIED_CRUELTY_FREE/);
   await expect(page.getByRole("link", { name: "Moss & Meadow" })).toBeVisible();
@@ -17,7 +17,7 @@ test("brands can be searched and filtered by address", async ({ page }) => {
 
 test("every brand shows a reason for its classification, and demos are labeled", async ({ page }) => {
   await page.goto("/brands/demo-brindle-bright");
-  await expect(page.getByText("Confirmed animal testing").first()).toBeVisible();
+  await expect(page.getByText("Documented animal testing").first()).toBeVisible();
   await expect(page.getByText("Fictional demo").first()).toBeVisible();
 });
 

@@ -17,24 +17,24 @@ const count = (page: Page) => page.locator("[data-count]");
 
 test("search and filters work, and can be combined, cleared and shared", async ({ page }) => {
   await page.goto("/brands");
-  await expect(count(page)).toHaveText("9 brands found");
+  await expect(count(page)).toHaveText("10 brands found");
   await page.getByLabel("Brand or parent company").fill("BRINDLE");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(count(page)).toHaveText("1 brand found");
   await expect(rows(page)).toHaveCount(1);
   await expect(page.getByLabel("Brand or parent company")).toHaveValue("BRINDLE");
   await page.getByRole("link", { name: "Clear" }).click();
-  await expect(rows(page)).toHaveCount(9);
+  await expect(rows(page)).toHaveCount(10);
   await page.goto("/brands?classification=VERIFIED_CRUELTY_FREE");
   await expect(page.getByLabel("Classification")).toHaveValue("VERIFIED_CRUELTY_FREE");
   const verified = await rows(page).count();
   expect(verified).toBeGreaterThan(0);
-  expect(verified).toBeLessThan(9);
-  await expect(rows(page).getByText("Verified cruelty-free")).toHaveCount(verified);
+  expect(verified).toBeLessThan(10);
+  await expect(rows(page).getByText("Independently certified cruelty-free")).toHaveCount(verified);
   await page.goto("/brands?q=nothing-like-this");
   await expect(page.getByText("No brands match those filters.")).toBeVisible();
   await page.goto("/brands?classification=INVENTED&page=99");
-  await expect(rows(page)).toHaveCount(9);
+  await expect(rows(page)).toHaveCount(10);
 });
 
 for (const [path, name, value] of [["/accountability", "response", "NO_RESPONSE_RECEIVED"], ["/news", "type", "INVESTIGATION"], ["/evidence", "nature", "CORPORATE_CLAIM"], ["/petitions", "status", "ACTIVE"], ["/reach-out", "category", "ANIMAL_WELFARE_ORGANIZATION"]] as const)
@@ -106,9 +106,9 @@ test("features that need a server say so and offer another way", async ({ page }
   await page.goto("/contact?topic=correction");
   await expect(page.getByLabel("What is this about?")).toHaveValue("correction");
   await page.getByLabel("Message").fill("Hello & welcome");
-  await expect(page.getByRole("link", { name: "Open in my email app" })).toHaveAttribute("href", "mailto:hello@example.org?subject=Correction%20or%20update&body=Hello%20%26%20welcome");
+  await expect(page.getByRole("link", { name: "Open in my email app" })).toHaveAttribute("href", "mailto:corrections@ourhumanefuture.org?subject=Correction%20or%20update&body=Hello%20%26%20welcome");
   await page.goto("/about/privacy");
-  await expect(page.getByText("This site cannot receive messages by itself.")).toBeVisible();
+  await expect(page.getByText(/This site cannot receive forms/)).toBeVisible();
 });
 
 test("there is no admin area, server route or cookie, and the security headers are set", async ({ page, request, context }) => {

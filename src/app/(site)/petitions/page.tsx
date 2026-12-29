@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Checked, DateText, DemoTag, Empty, External, Filters, PageHeader, Status } from "@/components/ui";
+import { Checked, DateText, DemoTag, Empty, External, Filters, hostOf, PageHeader, Status, ThirdPartyNote } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import { publicDb } from "@/lib/db";
 import { formatNumber, one, oneOf, plural, type Params } from "@/lib/format";
@@ -19,6 +19,7 @@ export default async function Petitions({ searchParams }: { searchParams: Promis
     <>
       <PageHeader title="Petition directory" image={{ src: "/images/fox-sleeping.jpg", alt: "A red fox asleep, curled up with its tail around it", position: "60% 50%" }}><p>We link to the organizer’s own page. You sign there, once, for yourself. We never sign or submit anything for you.</p></PageHeader>
       <div className="wrap py-10">
+        <div className="mb-8"><ThirdPartyNote what="These petitions" /></div>
         <Filters action="/petitions" q={q} searchLabel="Topic, organizer or place" filters={[{ name: "status", label: "Status", options: labelsOf(CAMPAIGN_STATUS), value: status }]} />
         <p className="py-5 text-muted" role="status" data-count="">{plural(rows.length, "petition")} found</p>
         {rows.length ? (
@@ -31,6 +32,7 @@ export default async function Petitions({ searchParams }: { searchParams: Promis
                   <p className="mt-1 text-muted">Organized by {x.organizer}</p>
                   <p className="mt-3 max-w-[64ch]">{x.description}</p>
                   {x.campaignStatus === "ACTIVE" && <External href={x.petitionUrl} className="btn mt-5">Open the official page</External>}
+                  {x.campaignStatus === "ACTIVE" && hostOf(x.petitionUrl) && <p className="hint mt-2">Leaves this site and opens {hostOf(x.petitionUrl)}</p>}
                 </div>
                 <div className="space-y-4">
                   <dl className="grid gap-x-6 gap-y-3 text-[.9688rem] sm:grid-cols-2">

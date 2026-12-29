@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { Section } from "@/components/ui";
-import { ABOUT } from "@/content/about";
+import { inGroup } from "@/components/policy-links";
+import { GROUPS } from "@/content/about";
 export const metadata: Metadata = { title: "About", description: "Our mission, vision, values and standards." };
 const VALUES: [string, string][] = [
   ["Compassion without exception", "Every animal’s experience matters. So does the dignity of the people we write to and about."],
@@ -25,8 +26,19 @@ export default function About() {
       </div>
       <div className="wrap divide-y divide-line border-t border-line">
         <Section title="What we value"><dl className="grid gap-x-14 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{VALUES.map(([k, v]) => <div key={k}><dt className="font-serif text-[1.350rem] leading-snug">{k}</dt><dd className="mt-1.5 text-muted">{v}</dd></div>)}</dl></Section>
-        <Section title="Standards and policies"><ul className="grid gap-x-14 md:grid-cols-2">{Object.entries(ABOUT).map(([slug, p]) => <li key={slug} className="border-t border-line py-4"><Link className="link font-semibold" href={`/about/${slug}`}>{p.title}</Link><p className="text-muted">{p.intro}</p></li>)}<li className="border-t border-line py-4"><Link className="link font-semibold" href="/about/photo-credits">Photo credits</Link><p className="text-muted">The photographers whose work appears on this site.</p></li></ul></Section>
-        <Section title="Our status"><p className="max-w-[66ch]">Humane Future is an independent advocacy project. It is not a registered charity or nonprofit organization, and it does not solicit donations.</p><p className="mt-5"><Link className="btn" href="/contact">Contact us</Link></p></Section>
+        <Section title="Legal and transparency center" id="policies" intro="How we work, what we promise, and how to hold us to it.">
+          <div className="space-y-10">
+            {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => (
+              <div key={g} className="grid gap-x-14 gap-y-3 lg:grid-cols-[14rem_1fr]">
+                <h3 className="text-[1.350rem]">{GROUPS[g]}</h3>
+                <ul className="grid gap-x-14 md:grid-cols-2">
+                  {inGroup(g).map((p) => <li key={p.slug} className="border-t border-line py-4"><Link className="link font-semibold" href={p.href}>{p.title}</Link><p className="text-muted">{p.intro}</p></li>)}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </Section>
+        <Section title="Our status"><p className="max-w-[66ch]">Humane Future is an independent, noncommercial advocacy project. It is not a registered charity, nonprofit corporation, government agency or certification program, and it does not solicit donations.</p><p className="mt-5"><Link className="btn" href="/contact">Contact us</Link></p></Section>
       </div>
     </>
   );

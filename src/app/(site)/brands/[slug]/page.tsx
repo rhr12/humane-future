@@ -180,7 +180,7 @@ export default async function BrandPage({ params }: Props) {
                   <li key={a.id} className="py-4"><Link className="link font-semibold" href={`/brands/${a.alternative.slug}`}>{a.alternative.name}</Link> <ClassificationMark value={a.alternative.classification} className="ml-3" /><p className="mt-1 max-w-[66ch] text-muted">{a.rationale}</p></li>
                 ))}
               </ul>
-            ) : <p className="text-muted">We have not matched alternatives to this brand yet. <Link href="/alternatives" className="link">Browse verified cruelty-free products</Link>.</p>}
+            ) : <p className="text-muted">We have not matched alternatives to this brand yet. <Link href="/alternatives" className="link">Browse certified cruelty-free products</Link>.</p>}
           </Section>
         )}
 
@@ -189,7 +189,7 @@ export default async function BrandPage({ params }: Props) {
             <ul className="rule-list">{b.corrections.map((c) => <li key={c.id} className="py-4"><strong>{CORRECTION_KIND[c.kind]}, <DateText date={c.issuedAt} /></strong><p className="text-muted">{c.description}</p></li>)}</ul>
           </Section>
         )}
-        <p className="py-8 text-muted">Represent {b.name}, or spotted something out of date? <Link href="/contact?topic=correction" className="link">Send us a correction with a source</Link>.</p>
+        <p className="py-8 text-muted">Represent {b.name}, or spotted something out of date? <Link href="/contact?topic=correction" className="link">Send a correction</Link> or <Link href="/about/corrections" className="link">appeal this classification</Link>.</p>
       </div>
     </>
   );

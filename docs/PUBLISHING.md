@@ -12,14 +12,25 @@
 
 | Label | Needs |
 |---|---|
-| Verified cruelty-free | A current certification, its directory link and the date it was checked |
-| Company claims cruelty-free | The company's own statement, with its source |
-| Unverified | A justification that says what was looked for |
+| Independently certified cruelty-free | A current certification, its directory link and the date it was checked |
+| Company-reported cruelty-free | The company's own statement, with its source |
+| Insufficient evidence | A justification that says what was looked for |
 | Allows regulatory exceptions | The policy that states the exception |
-| Confirmed animal testing | A documented finding, and a published official record or company disclosure |
+| Conflicting evidence | Two published sources that contradict each other, and a justification that says what each one states |
+| Documented animal testing | A documented finding, a dated official record or company disclosure, and a reply from the company or 30 days since you asked |
 | Under investigation | A linked investigation |
 
-Missing information is never evidence of testing. Changing a published classification adds an entry to the corrections page.
+Missing information is never evidence of testing, and neither is a missing certification. Changing a published classification adds an entry to the corrections page.
+
+## What each state means
+
+- **Draft** and **Unreviewed research** are visible only in the admin area.
+- **Published** means that a named person approved it. It reaches the public site with the next release.
+- **Fictional demo** records can never be published on a production system.
+
+## Appeals
+
+Appeals arrive at the corrections mailbox. Aim to acknowledge within 7 days and decide within 30. Open every source again. If another reviewer is available, they decide. Withdraw the record if its claim cannot be supported meanwhile. Record the outcome under Corrections, and add the company's statement if it sends one.
 
 ## Working with companies
 

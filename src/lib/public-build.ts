@@ -61,7 +61,8 @@ type Options = {
   /** What visitors and correspondents sent, already decrypted. */
   received: Private;
   /** The project mailbox. */
-  contactEmail?: string | null;
+  /** The project's own public mailboxes. */
+  ownEmails?: string[];
 };
 
 /** Record types with their own page, and the folder that page is saved in. */
@@ -72,7 +73,7 @@ const PAGES: Record<string, { table: string; fixed: string[] }> = {
 /** Written by the project itself and loaded with the software, so no person approves them in the desk. */
 const BUILT_IN = ["MessageTemplate", "Resource", "Correction"];
 
-export async function inspectBuild({ dir, owner, site, secrets, received, contactEmail }: Options): Promise<Report> {
+export async function inspectBuild({ dir, owner, site, secrets, received, ownEmails = [] }: Options): Promise<Report> {
   const problems = new Set<string>(), notes = new Set<string>();
   const names = await walk(dir);
   const digest = createHash("sha256");
@@ -86,7 +87,7 @@ export async function inspectBuild({ dir, owner, site, secrets, received, contac
   for (const name of names) {
     const info = await lstat(path.join(dir, name));
     if (!info.isFile()) { problems.add(`${name} is a link or a special file.`); continue; }
-    if (!ALLOWED.test(name) || name.split("/").some((p) => p.startsWith("."))) problems.add(`${name} is not a kind of file a public page needs.`);
+    if (name !== ".well-known/security.txt" && (!ALLOWED.test(name) || name.split("/").some((p) => p.startsWith(".")))) problems.add(`${name} is not a kind of file a public page needs.`);
     if (/^(admin|api|backups|private)(\/|\.|$)/i.test(name)) problems.add(`${name} looks like part of the private system.`);
     if (info.size > MAX_SIZE) problems.add(`${name} is larger than 25 MB.`);
     const data = await readFile(path.join(dir, name));
@@ -146,7 +147,7 @@ export async function inspectBuild({ dir, owner, site, secrets, received, contac
   }
 
   // Identifiers and email addresses are checked the other way round: only known public ones may appear.
-  const emails = new Set([contactEmail?.toLowerCase(), ...(visible.get("Contact") ?? []).map((c) => String(c.email ?? "").toLowerCase())]);
+  const emails = new Set([...ownEmails, ...(visible.get("Contact") ?? []).map((c) => String(c.email ?? "").toLowerCase())]);
   for (const text of [...visible.values()].flat().flatMap((r) => Object.values(r)).filter((v): v is string => typeof v === "string")) for (const m of text.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g)) emails.add(m[0].toLowerCase());
   for (const d of documents) {
     for (const m of d.text.matchAll(/\bc[a-z0-9]{24}\b/g)) if (!allowedIds.has(m[0])) problems.add(`${d.name} refers to a record that is not public (${m[0].slice(0, 6)}…).`);

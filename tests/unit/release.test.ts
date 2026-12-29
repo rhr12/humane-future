@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { thirdParties } from "@/content/about";
+import { ABOUT, policyText } from "@/content/about";
+import { MAILBOX_EMAILS } from "@/content/contacts";
 import { decrypt, encrypt } from "@/lib/crypto";
 import { proxy } from "@/proxy";
 
@@ -46,8 +47,25 @@ describe("Cloudflare Web Analytics", () => {
   });
   it("never runs in the admin area", () => expect(counted(visit("https://example.org/", {}, { SITE_MODE: "admin" }))).toEqual(["0", false]));
   it("changes the privacy page to match", () => {
-    expect(thirdParties(false, false)).toMatch(/load nothing/);
-    expect(thirdParties(true, true)).not.toMatch(/load nothing/);
+    const says = (server: boolean, cloudflare: boolean, analytics: boolean) => policyText("privacy", { server, cloudflare, analytics });
+    expect(says(true, false, false)).toMatch(/load nothing/);
+    expect(says(false, true, true)).toMatch(/We use Cloudflare Web Analytics/);
+    expect(says(false, true, false)).toMatch(/do not use an analytics service/);
+    expect(says(false, true, false)).not.toMatch(/If you subscribe|encrypted when stored/);
+    expect(says(true, false, false)).toMatch(/If you subscribe/);
+  });
+});
+
+describe("policies", () => {
+  const all = [true, false].flatMap((server) => [true, false].flatMap((analytics) => Object.keys(ABOUT).map((slug) => [slug, policyText(slug, { server, cloudflare: !server, analytics })] as const)));
+  it("never claim a legal status, an exemption or perfect safety", () => {
+    for (const [slug, text] of all) expect(text, slug).not.toMatch(/501\(c\)|we are exempt|(fully|is|are) compliant|unhackable|100% secure|completely secure/i);
+  });
+  it("show only the project's own mailboxes", () => {
+    for (const [slug, text] of all) for (const [m] of text.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g)) expect(MAILBOX_EMAILS, slug).toContain(m);
+  });
+  it("link to each other correctly", () => {
+    for (const [slug, text] of all) for (const [, to] of text.matchAll(/\(\/about\/([\w-]+)\)/g)) expect([...Object.keys(ABOUT), "photo-credits"], slug).toContain(to);
   });
 });
 

@@ -36,13 +36,23 @@ Cloudflare does not let a Direct Upload project switch to Git later. You would c
 
 Everything here fits the free plan. The build check stops at the free limits of 20,000 files and 25 MiB per file.
 
+## If the domain shows error 522 or 525
+
+Those errors mean that Cloudflare is forwarding visitors to a server that does not answer, or that does not accept a secure connection. Before the first release this is expected: the domain still has the DNS records that the registrar created, such as an address for a parking page, and no Pages project exists. To check:
+
+1. Open `https://humane-future.pages.dev`. If that name does not exist, no project has been created. Do steps 2 and 3 below.
+2. In Cloudflare, open **DNS, Records**. Look at the `A`, `AAAA` and `CNAME` records for the bare domain and for `www`. Write them down.
+3. Delete those old web records only when the Pages project has a release, just before you attach the domain in step 8. Leave every mail record alone.
+
+Never fix these errors by pointing the domain at your own computer.
+
 ## 1. Prepare the domain
 
 The domain must show as **Active** in the Cloudflare dashboard. Then set:
 
 | Setting | Value | Why |
 |---|---|---|
-| DNS records | Remove A, AAAA or CNAME records for `@` and `www` that the registrar added. Keep MX and TXT records | They would point visitors elsewhere |
+| DNS records | Note the A, AAAA or CNAME records for `@` and `www`. Remove them in step 8. Keep all MX, TXT and `_domainkey` records | They point visitors to the registrar's parking page |
 | SSL/TLS: Always Use HTTPS | On | |
 | SSL/TLS: Minimum TLS Version | 1.2 | |
 | DNS, Settings: DNSSEC | On | Prevents forged DNS answers |
@@ -77,15 +87,22 @@ In Cloudflare, open the new project under **Workers & Pages**, then **Settings**
 
 1. In Cloudflare, open **Web Analytics** and add the site.
 2. Under **Manage site**, choose **Enable with JS Snippet installation**. Do not use the one-click setup in the Pages project: it adds the script to every page, ignoring the limits below.
-3. Copy only the 32-character `token` into `CF_WEB_ANALYTICS_TOKEN` in `production.env`.
+3. In the domain's own settings, make sure automatic setup is off. Cloudflare may switch it on for new free domains. The site's security policy blocks the added script on most pages, but it should not be there.
+4. Copy only the 32-character `token` into `CF_WEB_ANALYTICS_TOKEN` in `production.env`.
 
-The script loads on ordinary reading pages at the real domain. It does not load on previews, on the contact, newsletter, search, representative or student pages, on addresses with a query string, or for visitors who send Do Not Track or Global Privacy Control. The privacy page says so when it is on.
+The script loads on ordinary reading pages at the real domain. It does not load on previews, on the contact, newsletter, search, representative or student pages, on addresses with a query string, or for visitors who send Do Not Track or Global Privacy Control. The privacy and cookie pages describe it when it is on, so switching it on needs a new policy review.
 
-## 5. Contact address (optional)
+**What you can see:** page views, visits, page load time and Core Web Vitals, by page, country, referring site, device type, browser and operating system. There are no individual visitors, no IP addresses and no advertising data. Only people who can sign in to the Cloudflare account can see it, so do not share the dashboard. Many ad blockers stop the script, so real numbers are higher.
 
-The static site cannot receive form messages. Set `PUBLIC_CONTACT_EMAIL` in `production.env` to a project mailbox, and the contact page will help visitors write an email to it. Left empty, the page says there is no address yet.
+## 5. Email
 
-Cloudflare Email Routing can forward an address such as `hello@ourhumanefuture.org` to a mailbox for free. It only forwards. **Replying from your own mailbox would show your private address,** so forward to a mailbox made for the project.
+The site shows the project mailboxes listed in `src/content/contacts.ts`. The static site cannot receive form messages, so visitors write from their own email app.
+
+**Do not change the mail records in Cloudflare DNS** while setting up the site. For iCloud Custom Email Domain they are the two `MX` records, the `TXT` records that start with `apple-domain=` and `v=spf1`, and the `sig1._domainkey` CNAME, which must stay **DNS only**.
+
+Before publishing the addresses, send a test to each one from another account and reply to it. Check what the recipient sees: mail apps add the **sender name** from the account, which may be a real name. Change it to “Humane Future” first.
+
+**DMARC.** Without a `_dmarc` record, receivers get no guidance about forged mail. A monitoring record cannot block delivery: type `TXT`, name `_dmarc`, content `v=DMARC1; p=none`. Move to `p=quarantine` only after weeks of confirming that your own mail passes SPF or DKIM for the domain.
 
 ## 6. Build and look
 
@@ -111,6 +128,14 @@ The files go to `https://preview.humane-future.pages.dev`. The public site is no
 
 ## 8. Release
 
+**Policies first.** Every policy page says “Draft for review”, and `release` refuses, until somebody qualified has read them. Read them in the preview, then:
+
+```bash
+./hf site approve-policies
+```
+
+This records the exact wording. A later change to a policy, or switching analytics on or off, asks for a new review. Then build and preview once more.
+
 Only after the [release checklist](DEPLOYMENT.md#release-checklist):
 
 ```bash
@@ -121,9 +146,10 @@ It refuses unless this exact build was checked and uploaded as a preview, checks
 
 The first release is public at `humane-future.pages.dev`. To put it on the domain:
 
-1. In the Pages project, open **Custom domains**, **Set up a custom domain**, and enter `ourhumanefuture.org`. Cloudflare adds the DNS record.
-2. Add a DNS record: type `A`, name `www`, address `192.0.2.1`, **Proxied**.
-3. Under **Bulk Redirects**, create a list with the two rows below, each with status 301 and *Preserve query string*, *Subpath matching* and *Preserve path suffix* ticked. Then create a rule that uses the list.
+1. In **DNS, Records**, delete the old web records for `@` and `www` that you noted in step 1, and nothing else.
+2. In the Pages project, open **Custom domains**, **Set up a custom domain**, and enter `ourhumanefuture.org`. Cloudflare adds the DNS record and the HTTPS certificate. Wait until it says **Active**.
+3. Add a DNS record: type `A`, name `www`, address `192.0.2.1`, **Proxied**.
+4. Under **Bulk Redirects**, create a list with the two rows below, each with status 301 and *Preserve query string*, *Subpath matching* and *Preserve path suffix* ticked. Then create a rule that uses the list.
 
 | Source | Target |
 |---|---|
@@ -164,8 +190,9 @@ In the Pages project, remove the custom domain. Then delete the project, because
 - a password, key, token or login from `production.env`, as written or encoded
 - an admin page, server route, sign-in form or server action
 - text or an internal number from a draft, rejected or demonstration record, internal note, correspondence, inbox message, subscriber or staff account
+- an email address that is neither in a public record nor one of the project mailboxes
 - a page for a record that is not published or was not approved by a named person
-- a document that is not an approved public copy, or an email address that no public record contains
+- a document that is not an approved public copy
 - more files, or larger ones, than the free plan accepts
 
 The exporter itself logs in with a database account that cannot read drafts or private records, and it has no route to the internet. The check is a second barrier. It compares longer passages, so it can miss a few private words that someone typed into a public field. Read the preview.
@@ -177,7 +204,7 @@ These need a server that accepts data from visitors. They are switched off on th
 | Feature | On the static site | Without Cloudflare Pages |
 |---|---|---|
 | Newsletter sign-up, confirmation and unsubscribing | Not available. The page points to the RSS feed | Works |
-| Contact form delivery to the admin inbox | Opens the visitor's own email app, if you set an address | Works |
+| Contact form delivery to the admin inbox | Opens the visitor's own email app, addressed to the right project mailbox | Works |
 | The project's own page counts in the admin area | Replaced by Cloudflare Web Analytics | Works |
 | Records appearing at the moment of approval | They appear after the next release | Works |
 

@@ -5,13 +5,14 @@
 | Area | Included |
 |---|---|
 | Homepage | Mission, featured investigations and actions, latest news, live figures, newsletter |
-| Brands | Profiles, six classifications with justifications, four testing findings, certifications, statements, ownership and policy history, alternatives, filters |
+| Brands | Profiles, seven classifications with justifications, four testing findings, certifications, statements, ownership and policy history, alternatives, filters |
 | Accountability | Investigations, questions, timelines, response tracking, transparency scores with published criteria, redacted correspondence |
 | Reach out | Contact directory, senators and representatives by state and county, letters and call scripts that fill in |
 | Action | Petitions, campaigns, printable checklist, handouts and social images |
 | Dissection | Virtual frog with quiz, state policies, resources, letters for students and parents |
 | Library and news | Evidence with source types, articles, corrections and retractions, archive, RSS |
 | Alternatives | Product filters and side-by-side comparison with dated prices |
+| Legal and transparency center | Fifteen policy pages in three groups, generated from how the site is really set up, held as drafts until reviewed |
 | Admin | All items in the project brief, including analytics, roles, audit log, exports, backup and restore |
 | Quality | WCAG 2.2 AA automated checks in both themes, keyboard use, phone and tablet layouts, SEO, sitemap |
 | Public hosting | Static export to Cloudflare Pages with search, filters and tools, leak checks, preview, typed approval and removal of old versions |

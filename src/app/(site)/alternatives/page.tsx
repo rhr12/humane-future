@@ -8,7 +8,7 @@ import { CATEGORY, labelsOf, VEGAN } from "@/lib/labels";
 import { facets, listSize, STATIC } from "@/lib/static-site";
 import { StaticList } from "@/static/list";
 
-export const metadata: Metadata = { title: "Cruelty-free alternatives", description: "Search for a product you use and find verified cruelty-free replacements, with ingredients and prices side by side." };
+export const metadata: Metadata = { title: "Cruelty-free alternatives", description: "Search for a product you use and find certified cruelty-free replacements, with ingredients and prices side by side." };
 const SIZE = listSize(24);
 
 export default async function Alternatives({ searchParams }: { searchParams: Promise<Params> }) {
@@ -47,7 +47,7 @@ export default async function Alternatives({ searchParams }: { searchParams: Pro
             </ul>
           </section>
         )}
-        <p className="py-5 text-muted" role="status" data-count="">{plural(total, "verified cruelty-free product")} found</p>
+        <p className="py-5 text-muted" role="status" data-count="">{plural(total, "certified cruelty-free product")} found</p>
         {rows.length ? (
           <form action="/alternatives/compare" method="get" data-when-any="">
             <ul className="rule-list">
@@ -67,7 +67,7 @@ export default async function Alternatives({ searchParams }: { searchParams: Pro
             <div className="sticky bottom-0 border-t border-line bg-bg py-4"><button className="btn">Compare selected products</button><span className="hint ml-4">Choose two to four.</span></div>
           </form>
         ) : <Empty title={q ? "We have no verified replacement for that yet." : "No verified products are listed yet."}><p>We list a product only when its brand holds a certification we have checked. <Link href="/contact" className="link">Tell us what you are looking for</Link>.</p></Empty>}
-        {STATIC && rows.length > 0 && <StaticList noun="verified cruelty-free product" size={24} related empty="We have no verified replacement for that yet.">We list a product only when its brand holds a certification we have checked. <Link href="/contact" className="link">Tell us what you are looking for</Link>.</StaticList>}
+        {STATIC && rows.length > 0 && <StaticList noun="certified cruelty-free product" size={24} related empty="We have no verified replacement for that yet.">We list a product only when its brand holds a certification we have checked. <Link href="/contact" className="link">Tell us what you are looking for</Link>.</StaticList>}
         <Pagination page={page} pages={Math.ceil(total / SIZE)} params={{ q, category, vegan, certification, type }} />
       </div>
     </>

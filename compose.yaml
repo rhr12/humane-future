@@ -23,6 +23,7 @@ x-app-env: &app-env
   FORM_SECRET: ${FORM_SECRET:?Run ./hf start, which adds it}
   ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
   TRUST_PROXY: ${TRUST_PROXY:-false}
+  POLICIES_REVIEWED: ${POLICIES_REVIEWED:-}
 
 services:
   db:
@@ -156,7 +157,7 @@ services:
       SITE_URL: ${SITE_URL:-}
       ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
       CF_WEB_ANALYTICS_TOKEN: ${CF_WEB_ANALYTICS_TOKEN:-}
-      PUBLIC_CONTACT_EMAIL: ${PUBLIC_CONTACT_EMAIL:-}
+      POLICIES_REVIEWED: ${POLICIES_REVIEWED:-}
     volumes: ["public-files:/data/public:ro", "./site:/site"]
     tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
     networks: [public-data]
@@ -171,7 +172,6 @@ services:
     command: ["node_modules/.bin/tsx", "scripts/check-public-build.ts", "/site/build"]
     environment:
       <<: [*app-env, *owner-db]
-      PUBLIC_CONTACT_EMAIL: ${PUBLIC_CONTACT_EMAIL:-}
     volumes: ["./site:/site:ro"]
     tmpfs: ["/tmp"]
     networks: [private-data]

@@ -42,7 +42,8 @@ function withPolicy(html) {
     if (/\ssrc=/.test(m[1]) || /application\/(ld\+)?json/.test(m[1])) continue;
     hashes.add(`'sha256-${createHash("sha256").update(m[2]).digest("base64")}'`);
   }
-  const policy = ["default-src 'self'", `script-src 'self' ${[...hashes].join(" ")}${analytics ? " https://static.cloudflareinsights.com" : ""}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'", `connect-src 'self'${analytics ? " https://cloudflareinsights.com" : ""}`, "object-src 'none'", "base-uri 'none'", "form-action 'self'"].join("; ");
+  const counted = html.includes("/analytics.js"); // pages that never load it may not reach it either
+  const policy = ["default-src 'self'", `script-src 'self' ${[...hashes].join(" ")}${counted ? " https://static.cloudflareinsights.com" : ""}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'", `connect-src 'self'${counted ? " https://cloudflareinsights.com" : ""}`, "object-src 'none'", "base-uri 'none'", "form-action 'self'"].join("; ");
   if (!/<head[^>]*>/.test(html)) throw new Error("A page has no head element.");
   return html.replace(/<head[^>]*>/, (h) => `${h}<meta http-equiv="Content-Security-Policy" content="${policy}"/>`);
 }
@@ -81,7 +82,7 @@ if (missing.status !== 404) throw new Error("The “not found” page did not an
 const lost = await missing.text();
 collect(lost, "/");
 await save("404.html", withPolicy(lost));
-for (const p of ["/robots.txt", "/sitemap.xml", "/feed.xml", "/search-index.json", ...STATES.map((s) => `/data/representatives/${s}.json`), ...files]) {
+for (const p of ["/robots.txt", "/.well-known/security.txt", "/sitemap.xml", "/feed.xml", "/search-index.json", ...STATES.map((s) => `/data/representatives/${s}.json`), ...files]) {
   const res = await get(p);
   if (!res.ok) throw new Error(`${p} answered ${res.status}. Nothing was exported.`);
   await save(p.slice(1), Buffer.from(await res.arrayBuffer()));
@@ -112,7 +113,7 @@ const common = `/*
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), browsing-topics=()
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
   Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'

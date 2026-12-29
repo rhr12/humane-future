@@ -7,7 +7,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CopyButton } from "@/components/client";
-import { TOPICS } from "@/lib/topics";
+import { MAILBOX } from "@/content/contacts";
+import { TOPIC_MAILBOX, TOPICS, type Topic } from "@/lib/topics";
 
 export function NewsletterForm() {
   return (
@@ -20,22 +21,22 @@ export function NewsletterForm() {
 }
 export const SubscriptionForm: (p: { token: string }) => React.ReactNode = () => <NewsletterForm />;
 
-export function ContactForm({ email }: { topic?: string; email?: string | null }) {
-  const [topic, setTopic] = useState("general");
+export function ContactForm({}: { topic?: string }) {
+  const [topic, setTopic] = useState<Topic>("general");
   const [message, setMessage] = useState("");
   useEffect(() => {
     const asked = new URLSearchParams(location.search).get("topic") ?? "";
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is known only in the browser
-    if (Object.hasOwn(TOPICS, asked)) setTopic(asked);
+    if (Object.hasOwn(TOPICS, asked)) setTopic(asked as Topic);
   }, []);
-  if (!email) return <div className="border-y border-line py-8"><p className="font-serif text-xl">Our public mailbox is being set up.</p><p className="mt-2 max-w-[60ch] text-muted">Please check back soon. We would rather wait than lose your message.</p></div>;
-  const subject = TOPICS[topic as keyof typeof TOPICS];
+  const { email } = MAILBOX[TOPIC_MAILBOX[topic]], subject = TOPICS[topic];
   return (
     <div className="max-w-[42rem] space-y-6">
-      <p>Write to <a className="link font-semibold" href={`mailto:${email}`}>{email}</a>, or start your message here and finish it in your own email app.</p>
+      <p>Choose a topic to find the right address. You can start your message here and finish it in your own email app.</p>
       <div>
         <label className="label" htmlFor="c-topic">What is this about?</label>
-        <select id="c-topic" className="field" value={topic} onChange={(e) => setTopic(e.target.value)}>{Object.entries(TOPICS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <select id="c-topic" className="field" value={topic} onChange={(e) => setTopic(e.target.value as Topic)}>{Object.entries(TOPICS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <p className="mt-2" role="status">Goes to <a className="link font-semibold" href={`mailto:${email}`}>{email}</a></p>
       </div>
       <div>
         <label className="label" htmlFor="c-message">Message</label>

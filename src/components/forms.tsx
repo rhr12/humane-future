@@ -62,7 +62,7 @@ export function SubscriptionForm({ token }: { token: string }) {
   );
 }
 
-export function ContactForm({ topic }: { topic?: string; email?: string | null }) {
+export function ContactForm({ topic }: { topic?: string }) {
   const [state, action, pending] = useActionState(sendContact, {});
   if (state.ok) return <Result state={state} />;
   const e = state.errors ?? {};
@@ -76,7 +76,7 @@ export function ContactForm({ topic }: { topic?: string; email?: string | null }
       <div>
         <label className="label" htmlFor="c-email">Email address (optional)</label>
         <input id="c-email" name="email" type="email" autoComplete="email" className="field" defaultValue={state.values?.email} aria-invalid={!!e.email} aria-describedby={`c-email-h${e.email ? " c-email-e" : ""}`} />
-        <p id="c-email-h" className="hint mt-1.5">Only needed if you would like a reply. Please do not send other personal details.</p>
+        <p id="c-email-h" className="hint mt-1.5">Only needed if you would like a reply. Please do not send other personal details. If you are under 13, ask a parent, guardian or teacher to write for you.</p>
         <ErrorText id="c-email-e">{e.email}</ErrorText>
       </div>
       <div>

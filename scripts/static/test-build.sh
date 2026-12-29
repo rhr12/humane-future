@@ -14,4 +14,4 @@ node scripts/static/prepare-tree.mjs
 NEXT_PUBLIC_STATIC_SITE=1 npx next build
 cp -R .next/static .next/standalone/.next/static
 cp -R public .next/standalone/public
-APP_ENV=test SHOW_DEMO_DATA=true SITE_URL=https://example.org PUBLIC_CONTACT_EMAIL=hello@example.org DATA_DIR="$work/data" EXPORT_APP="$work/.next/standalone" node scripts/static/export.mjs "$out"
+APP_ENV=test SHOW_DEMO_DATA=true SITE_URL=https://example.org DATA_DIR="$work/data" EXPORT_APP="$work/.next/standalone" node scripts/static/export.mjs "$out"

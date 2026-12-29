@@ -32,6 +32,7 @@ export default async function Action() {
       <PageHeader title="Action center" image={{ src: "/images/rabbit-clover.jpg", alt: "A cottontail rabbit among white clover flowers", position: "60% 40%" }}><p>Pick something that fits the time you have. Small, steady actions add up.</p></PageHeader>
       <div className="wrap divide-y divide-line">
         <Section title="Start with the time you have">
+          <p className="mb-7 max-w-[66ch] text-muted">Everything here is peaceful, lawful and respectful. Please read our <Link className="link" href="/about/advocacy-code">advocacy code of conduct</Link> first.</p>
           <ul className="grid gap-x-10 sm:grid-cols-2 lg:grid-cols-4">
             {quick.map(([time, label, href]) => <li key={href} className="border-t-2 border-sage py-4"><p className="text-muted">{time}</p><Link href={href} className="mt-1 block font-serif text-[1.350rem] leading-snug decoration-1 underline-offset-4 hover:underline">{label}</Link></li>)}
           </ul>

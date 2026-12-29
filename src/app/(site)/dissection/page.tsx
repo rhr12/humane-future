@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Checked, DemoTag, External, PageHeader, Section, Status } from "@/components/ui";
+import { Checked, DemoTag, External, PageHeader, Section, Status, ThirdPartyNote } from "@/components/ui";
 import type { ResourceSection } from "@/generated/prisma/enums";
 import { publicDb } from "@/lib/db";
 import { plural } from "@/lib/format";
@@ -31,6 +31,7 @@ export default async function Dissection() {
             {[["Find out early", "Ask what the lesson involves and when it is scheduled. Some state policies set a notice period or require a note from a parent or guardian."], ["Check your policy", <>Read your <Link className="link" href="/dissection/states">state’s policy</Link> and your school’s student handbook. No statewide policy does not mean the answer is no.</>], ["Offer a specific alternative", "It is easier to say yes to a named model or program that covers the same learning goals than to a general objection."], ["Put it in writing", <>Use a <Link className="link" href="/reach-out/templates?template=teacher-email">teacher email</Link> or a <Link className="link" href="/reach-out/templates?template=parent-message">message for a parent</Link>. Keep the reply.</>]].map(([h, b], n) => <li key={n} className="grid grid-cols-[2.250rem_1fr]"><span aria-hidden="true" className="font-serif text-[1.700rem] leading-none text-eucalyptus">{n + 1}</span><div><h3 className="text-[1.300rem]">{h}</h3><p className="mt-1.5 text-muted">{b}</p></div></li>)}
           </ol>
         </Section>
+        <Section title="Private by design"><div className="space-y-4"><p className="max-w-[68ch]">Our own frog, quiz, letters and downloads need no account, name or email address. What you type stays on your device.</p><ThirdPartyNote what="Learning tools on other websites" /></div></Section>
         <Section id="virtual" title="Virtual dissection">{list("VIRTUAL_DISSECTION")}</Section>
         <Section id="tools" title="Interactive anatomy tools">{list("ANATOMY_TOOL")}</Section>
         <Section id="models" title="Synthetic models">{list("SYNTHETIC_MODEL")}</Section>

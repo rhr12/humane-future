@@ -23,7 +23,7 @@ export default async function Home() {
   ]);
   const stats: [number, string, string][] = [
     [brandCount, "brand profiles published", "/brands"],
-    [verifiedCount, "brands verified cruelty-free", "/brands?classification=VERIFIED_CRUELTY_FREE"],
+    [verifiedCount, "brands independently certified cruelty-free", "/brands?classification=VERIFIED_CRUELTY_FREE"],
     [evidenceCount, "sources in the evidence library", "/evidence"],
     [investigationCount, "investigations open to the public", "/accountability"],
     [inquiries._sum.inquiryCount ?? 0, "inquiries sent to companies", "/accountability"],
@@ -104,7 +104,7 @@ export default async function Home() {
       <section aria-labelledby="brands" className="bg-sunken">
         <div className="wrap grid gap-12 py-16 md:py-24 lg:grid-cols-[1.150fr_1fr] lg:gap-20">
           <div>
-            <h2 id="brands" className="title">Verified cruelty-free</h2>
+            <h2 id="brands" className="title">Independently certified cruelty-free</h2>
             <p className="mt-4 max-w-[52ch] text-muted">These brands hold a current independent certification that we checked at its source.</p>
             {brands.length ? (
               <ul className="rule-list mt-8">

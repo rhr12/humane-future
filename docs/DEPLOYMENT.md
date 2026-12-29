@@ -127,7 +127,8 @@ Nothing above makes the site public. That takes the [Cloudflare Pages steps](CLO
 - [ ] Your administrator account uses a pseudonym, a new password and two-step sign-in.
 - [ ] You read the preview, and its access policy is on.
 - [ ] You opened every source of every record you published. Everything else is still in review.
-- [ ] You read every policy page as the publisher, and took legal advice on claims about companies.
+- [ ] A qualified person read every policy page, a lawyer answered the questions in [LAUNCH-READINESS.md](LAUNCH-READINESS.md), and `./hf site approve-policies` was run.
+- [ ] A test reply from each project mailbox shows a project name, not a personal one.
 - [ ] `MAIL_FROM` is a project mailbox, not a personal one. The domain has registration privacy.
 - [ ] The router forwards no ports.
 

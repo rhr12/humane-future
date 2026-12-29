@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CopyButton } from "@/components/client";
-import { Checked, DemoTag, Empty, External, Filters, PageHeader, Section } from "@/components/ui";
+import { Checked, DemoTag, Empty, External, Filters, PageHeader, Section, ThirdPartyNote } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import type { ContactCategory } from "@/generated/prisma/enums";
 import { publicDb } from "@/lib/db";
@@ -60,6 +60,7 @@ export default async function ReachOut({ searchParams }: { searchParams: Promise
               </ul>
             </section>
           )) : <Empty title={q || category ? "No contacts match those filters." : "The directory is being verified and will appear here soon."} />}
+          <div className="mt-4"><ThirdPartyNote what="Contact forms and websites listed here" /><p className="mt-3 max-w-[68ch] text-[.9688rem] text-muted">Please follow our <Link className="link" href="/about/advocacy-code">advocacy code</Link>: write once, in your own words, and be kind to the person who answers.</p></div>
           {STATIC && rows.length > 0 && <StaticList noun="contact" empty="No contacts match those filters." />}
         </Section>
       </div>

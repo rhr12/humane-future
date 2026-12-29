@@ -39,7 +39,7 @@ async function parse(r: Resource, entry: Entry, where: string) {
 }
 
 /**
- * Loads a research pack. Records arrive as “In review”: nothing here can publish.
+ * Loads a research pack. Records arrive as unreviewed research: nothing here can publish.
  * Existing records are never overwritten, so it is safe to run twice.
  */
 export async function importPack(pack: Pack) {

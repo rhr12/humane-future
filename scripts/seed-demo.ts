@@ -42,7 +42,7 @@ const [polA, polB, study, notice, report] = await Promise.all([
   mkE("kinder-shelves", "Kinder Shelves: a retail survey", "Hazel Coast Animal Alliance", "WELFARE_REPORT", "ADVOCACY_POSITION", "2025-10-08", "Invented survey report by a fictional campaigning organization."),
 ]);
 
-type Cl = "VERIFIED_CRUELTY_FREE" | "CLAIMS_CRUELTY_FREE" | "UNVERIFIED" | "REGULATORY_EXCEPTIONS" | "CONFIRMED_TESTING" | "UNDER_INVESTIGATION";
+type Cl = "VERIFIED_CRUELTY_FREE" | "CLAIMS_CRUELTY_FREE" | "UNVERIFIED" | "REGULATORY_EXCEPTIONS" | "CONFLICTING_EVIDENCE" | "CONFIRMED_TESTING" | "UNDER_INVESTIGATION";
 type Cat = "SKINCARE" | "COSMETICS" | "HAIRCARE" | "PERSONAL_HYGIENE" | "HOUSEHOLD_CLEANING" | "FASHION" | "OTHER";
 type F = "COMPANY_PROHIBITS" | "VERIFIED_NOT_TESTED" | "ALLOWED_WHERE_REQUIRED" | "TESTING_DOCUMENTED" | "UNDOCUMENTED";
 const DIM = ["FINISHED_PRODUCT", "INGREDIENT", "SUPPLIER", "THIRD_PARTY"] as const;
@@ -74,6 +74,7 @@ const brindleClean = await brand("brindle-bright", "Brindle Bright", brindle.id,
   countryOfOrigin: "United States", evidence: { connect: { id: polB.id } }, alternatives: { create: { alternativeId: pebble.id, rationale: "Certified household cleaner in the same category." } },
 });
 await brand("quillow", "Quillow", null, ["PERSONAL_HYGIENE", "OTHER"], "UNVERIFIED", "We have not found a public policy. This is not evidence of animal testing.", ["UNDOCUMENTED", "UNDOCUMENTED", "UNDOCUMENTED", "UNDOCUMENTED"]);
+await brand("fennel-row", "Fennel Row", null, ["COSMETICS"], "CONFLICTING_EVIDENCE", "The company's invented policy says that it never tests. An invented agency filing lists a test on one of its ingredients.", ["COMPANY_PROHIBITS", "UNDOCUMENTED", "UNDOCUMENTED", "UNDOCUMENTED"], { evidence: { connect: [{ id: polA.id }, { id: polB.id }] } });
 const osprey = await brand("osprey-lane", "Osprey Lane", larkspur.id, ["COSMETICS"], "UNDER_INVESTIGATION", "Two invented company pages describe supplier testing differently. We have asked which is current.", ["COMPANY_PROHIBITS", "UNDOCUMENTED", "UNDOCUMENTED", "UNDOCUMENTED"], { countryOfOrigin: "France" });
 await c.policyChange.create({ data: { companyId: larkspur.id, occurredAt: d("2026-03-02"), title: "Policy reworded", description: "The invented policy replaced “never” with “except where the law requires it”.", sourceUrl: ex("larkspur-policy") } });
 

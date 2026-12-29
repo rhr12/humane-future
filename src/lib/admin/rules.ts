@@ -16,11 +16,13 @@ export async function publicationProblems(model: string, id: string): Promise<st
       for (const e of cited.values()) need(e.status === "PUBLISHED", `Verify and publish the source “${e.title}” first.`);
       need(b.categories.length, "Choose at least one category.");
       if (b.companyId) need(b.company?.status === "PUBLISHED", "Publish the parent company first, or remove it.");
-      if (b.classification === "VERIFIED_CRUELTY_FREE") need(b.certifications.some((x) => x.state === "CERTIFIED" && x.verifiedAt && x.listingUrl), "“Verified cruelty-free” needs a current certification with a directory link and check date.");
+      if (b.classification === "VERIFIED_CRUELTY_FREE") need(b.certifications.some((x) => x.state === "CERTIFIED" && x.verifiedAt && x.listingUrl), "“Independently certified cruelty-free” needs a current certification with a directory link and check date.");
+      if (b.classification === "CONFLICTING_EVIDENCE") need(b.evidence.filter((e) => e.status === "PUBLISHED").length >= 2, "“Conflicting evidence” needs at least two published sources, and a justification that says what each one states.");
       if (b.classification === "CLAIMS_CRUELTY_FREE" || b.classification === "REGULATORY_EXCEPTIONS") need(b.statements.length + (b.company?.statements.length ?? 0), "This classification needs a recorded company statement with its source.");
       if (b.classification === "CONFIRMED_TESTING") {
-        need(b.findings.some((x) => x.finding === "TESTING_DOCUMENTED" && x.evidenceId), "“Confirmed animal testing” needs a finding of documented testing that links to its source.");
-        need(b.evidence.some((e) => e.status === "PUBLISHED" && (e.nature === "OFFICIAL_RECORD" || e.nature === "CORPORATE_CLAIM")), "“Confirmed animal testing” needs a published primary source: an official record or the company’s own disclosure.");
+        need(b.findings.some((x) => x.finding === "TESTING_DOCUMENTED" && x.evidenceId), "“Documented animal testing” needs a finding of documented testing that links to its source.");
+        need(b.evidence.some((e) => e.status === "PUBLISHED" && e.publishedOn && (e.nature === "OFFICIAL_RECORD" || e.nature === "CORPORATE_CLAIM")), "“Documented animal testing” needs a published primary source with its date: an official record or the company’s own disclosure.");
+        need(b.investigations.some((i) => i.substantiveReplies > 0 || (i.firstContactAt && Date.now() - i.firstContactAt.getTime() >= 30 * 86_400_000)), "Give the company a chance to reply first. Link an investigation that records its answer, or a message sent at least 30 days ago.");
       }
       if (b.classification === "UNDER_INVESTIGATION") need(b.investigations.length, "“Under investigation” needs a linked investigation.");
       break;

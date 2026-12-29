@@ -35,6 +35,18 @@ The code that signs staff in, checks permissions, accepts uploads, redacts, appr
 
 Uploads were rehearsed against a local stand-in for Cloudflare. The first real upload happens when the owner runs it.
 
+### Before launch, 29 December 2026
+
+| Question | How | Result |
+|---|---|---|
+| Do public images or PDFs carry personal metadata? | Read the metadata of every file | None. PDFs name only the browser that made them |
+| Do pages load anything from other companies? | Listed every script, image and font address in the export | Nothing, unless Web Analytics is on |
+| Can analytics run on sensitive pages? | Read the security policy of each exported page | Only pages that count visits may contact it. Contact, newsletter, search, representative and student pages cannot |
+| Can unsafe text become code? | Searched for raw HTML, dynamic code and raw database queries | One fixed script, one block of article data that is escaped, and one fixed query. No visitor input reaches them |
+| Can policies go live unreviewed? | Tried to release drafts, and to change a setting after review | Refused both times |
+| Can testing be alleged without giving the company a chance to reply? | Tried to publish one | Refused |
+| Does updating keep the database? | Updated an existing installation after a backup | Kept, and the new classification was added |
+
 ## What was fixed
 
 - **Demonstration data** was hidden by an application setting. In production the database now refuses it, publishing it is blocked, and an invented record cannot be turned into a real one.

@@ -112,7 +112,9 @@ describe("publishing", () => {
   it("needs primary evidence for “confirmed animal testing” and a certification for “verified”", async () => {
     const ready = { classificationJustification: "A justification that is long enough.", lastVerifiedAt: today() };
     await db().brand.update({ where: { id: brand }, data: { ...ready, classification: "CONFIRMED_TESTING" } });
-    expect(await publicationProblems("brand", brand)).toHaveLength(2);
+    expect(await publicationProblems("brand", brand)).toHaveLength(3);
+    await db().brand.update({ where: { id: brand }, data: { classification: "CONFLICTING_EVIDENCE" } });
+    expect((await publicationProblems("brand", brand)).join()).toMatch(/at least two published sources/);
     await db().brand.update({ where: { id: brand }, data: { classification: "VERIFIED_CRUELTY_FREE" } });
     expect((await publicationProblems("brand", brand)).join()).toMatch(/certification/);
     await db().brand.update({ where: { id: brand }, data: { classification: "UNVERIFIED" } });
@@ -140,7 +142,11 @@ describe("publishing", () => {
   });
   it("takes a page down when the source it depends on is removed", async () => {
     const source = await db().evidence.create({ data: { slug: "s", title: "Filing", author: "Agency", summary: "x", category: "REGULATORY_DOCUMENT", nature: "OFFICIAL_RECORD", sourceUrl: "https://example.org", verifiedAt: today(), status: "PUBLISHED" } });
+    const asked = await db().investigation.create({ data: { slug: "asked", title: "Asked", summary: "x", firstContactAt: new Date(Date.now() - 5 * 86_400_000), brands: { connect: { id: brand } } } });
     await db().brand.update({ where: { id: brand }, data: { classification: "CONFIRMED_TESTING", status: "PUBLISHED", evidence: { connect: { id: source.id } }, findings: { create: { dimension: "INGREDIENT", finding: "TESTING_DOCUMENTED", summary: "x", evidenceId: source.id } } } });
+    expect((await publicationProblems("brand", brand)).join()).toMatch(/with its date.*chance to reply/);
+    await db().evidence.update({ where: { id: source.id }, data: { publishedOn: today() } });
+    await db().investigation.update({ where: { id: asked.id }, data: { firstContactAt: new Date(Date.now() - 31 * 86_400_000) } });
     expect(await publicationProblems("brand", brand)).toEqual([]);
     await db().evidence.update({ where: { id: source.id }, data: { status: "IN_REVIEW" } });
     expect((await publicationProblems("brand", brand)).join()).toMatch(/publish the source “Filing” first/);

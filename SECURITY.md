@@ -2,9 +2,11 @@
 
 ## Report a problem
 
-Please report vulnerabilities privately through [GitHub's security advisory form](https://github.com/rhr12/humane-future/security/advisories/new). Do not open a public issue, and do not include anyone's personal data.
+Please report vulnerabilities privately by email to [security@ourhumanefuture.org](mailto:security@ourhumanefuture.org). Do not open a public issue, and do not include anyone's personal data.
 
 Tell us what you found, how to reproduce it, and what it could affect. This is a small volunteer project. We aim to reply within 7 days and to fix serious problems before anything else. We will credit you if you wish.
+
+The full policy is at `/about/security` on the website.
 
 Please test only on your own copy. Do not test against a live site, access other people's data or disrupt a service.
 

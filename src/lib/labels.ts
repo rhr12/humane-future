@@ -4,34 +4,39 @@ export type Tone = "ok" | "claim" | "neutral" | "caution" | "alert" | "info";
 
 export const CLASSIFICATION: Record<E.Classification, { label: string; tone: Tone; icon: string; short: string; standard: string }> = {
   VERIFIED_CRUELTY_FREE: {
-    label: "Verified cruelty-free", tone: "ok", icon: "check",
+    label: "Independently certified cruelty-free", tone: "ok", icon: "check",
     short: "Independent certification covers finished products, ingredients and suppliers.",
     standard: "The brand holds a current certification from a recognized independent program that covers finished products, ingredients and suppliers, and we have confirmed the listing at its source.",
   },
   CLAIMS_CRUELTY_FREE: {
-    label: "Company claims cruelty-free", tone: "claim", icon: "speech",
+    label: "Company-reported cruelty-free", tone: "claim", icon: "speech",
     short: "The company says so publicly, but we have not found independent verification that meets our standard.",
     standard: "The company has publicly stated that it does not test on animals. We have located the statement, but have not confirmed a certification that meets our standard for verification. This is a description of the claim, not a judgment that it is false.",
   },
   UNVERIFIED: {
-    label: "Unverified", tone: "neutral", icon: "question",
+    label: "Insufficient evidence", tone: "neutral", icon: "question",
     short: "We do not yet have enough documentation to classify this brand.",
-    standard: "We have not found enough reliable documentation to place the brand in any other category. Missing information is not evidence of animal testing, and we never treat it as such.",
+    standard: "We have not found enough reliable documentation to place the brand in any other category. Missing information is not evidence of animal testing, and neither is the absence of a certification.",
   },
   REGULATORY_EXCEPTIONS: {
     label: "Allows regulatory exceptions", tone: "caution", icon: "exception",
     short: "Company policy opposes animal testing but acknowledges exceptions where authorities require it.",
     standard: "The company's own published policy says that it does not test on animals but acknowledges exceptions, for example where a regulator requires or conducts testing.",
   },
+  CONFLICTING_EVIDENCE: {
+    label: "Conflicting evidence", tone: "caution", icon: "conflict",
+    short: "Reliable sources contradict each other. We show both and draw no conclusion.",
+    standard: "At least two sources that we checked contradict each other about whether animals are used in testing. The justification says what each source states. The label implies no conclusion about which is right.",
+  },
   CONFIRMED_TESTING: {
-    label: "Confirmed animal testing", tone: "alert", icon: "confirmed",
+    label: "Documented animal testing", tone: "alert", icon: "confirmed",
     short: "Primary documentation shows that animal testing is conducted or commissioned.",
-    standard: "A company disclosure, regulatory filing or comparable primary document shows that the company conducts or commissions animal testing of its products or ingredients. An allegation, a third-party list or an unanswered inquiry is never sufficient.",
+    standard: "A company disclosure, regulatory filing or comparable primary document shows that the company conducts or commissions animal testing of its products or ingredients. The document is dated, and the company has had at least 30 days to reply. An allegation, a third-party list, a missing certification or an unanswered inquiry is never sufficient.",
   },
   UNDER_INVESTIGATION: {
     label: "Under investigation", tone: "info", icon: "search",
     short: "We are actively gathering documentation. This label implies no conclusion.",
-    standard: "We have an open inquiry and the available documents conflict or are incomplete. The label is temporary, and implies no conclusion about the company's practices.",
+    standard: "We have an open inquiry and the available documents are incomplete. The label is temporary, and implies no conclusion about the company's practices.",
   },
 };
 
@@ -113,7 +118,7 @@ export const RESOURCE_SECTION: Record<E.ResourceSection, string> = {
   SCHOOL_ADVOCACY: "School advocacy", VOLUNTEER: "Volunteering", YOUTH: "Youth advocacy", CAMPAIGN_MATERIAL: "Campaign materials", SOCIAL_MEDIA: "Social media",
 };
 export const PUBLICATION: Record<E.PublicationStatus, { label: string; tone: Tone }> = {
-  DRAFT: { label: "Draft", tone: "neutral" }, IN_REVIEW: { label: "In review", tone: "caution" }, PUBLISHED: { label: "Published", tone: "ok" }, ARCHIVED: { label: "Archived", tone: "neutral" },
+  DRAFT: { label: "Draft", tone: "neutral" }, IN_REVIEW: { label: "Unreviewed research", tone: "caution" }, PUBLISHED: { label: "Published", tone: "ok" }, ARCHIVED: { label: "Archived", tone: "neutral" },
 };
 /** Pull plain labels out of either label map shape. */
 export const labelsOf = (map: Record<string, string | { label: string }>): [string, string][] =>

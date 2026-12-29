@@ -3,15 +3,27 @@ import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { Beacon, MobileMenu, NavLinks, ThemeToggle } from "@/components/client";
 import { Mark, Wordmark } from "@/components/logo";
+import { inGroup } from "@/components/policy-links";
+import { GROUPS } from "@/content/about";
 import { env } from "@/lib/env";
 import { STATIC } from "@/lib/static-site";
 
 const FOOTER: [string, [string, string][]][] = [
   ["Research", [["/brands", "Brand database"], ["/accountability", "Accountability tracker"], ["/evidence", "Evidence library"], ["/alternatives", "Cruelty-free alternatives"], ["/news", "News and investigations"]]],
   ["Take part", [["/action", "Action center"], ["/petitions", "Petitions"], ["/reach-out", "Contact directory"], ["/reach-out/templates", "Letters and scripts"], ["/dissection", "Dissection alternatives"]]],
-  ["Our standards", [["/about/methodology", "Research methodology"], ["/about/classifications", "Classification standards"], ["/about/editorial-independence", "Editorial independence"], ["/about/transparency", "Transparency policy"], ["/news/corrections", "Corrections"]]],
-  ["Humane Future", [["/about", "About us"], ["/contact", "Contact"], ["/about/accessibility", "Accessibility"], ["/about/privacy", "Privacy"], ["/about/terms", "Terms of use"], ["/about/photo-credits", "Photo credits"]]],
+  ["Humane Future", [["/about", "About us"], ["/contact", "Contact"], ["/news/corrections", "Corrections log"], ["/accountability/criteria", "Scoring criteria"], ["/about/photo-credits", "Photo credits"]]],
 ];
+
+function FooterNav({ title, links, level: H = "h2" }: { title: string; links: [string, string][]; level?: "h2" | "h3" }) {
+  return (
+    <nav aria-label={title}>
+      <H className="font-sans text-[1rem] font-semibold tracking-normal">{title}</H>
+      <ul className="mt-3 space-y-0.5 text-[.9688rem] text-band-muted">
+        {links.map(([href, label]) => <li key={href}><Link href={href} className="inline-block py-1 underline-offset-4 hover:text-band-ink hover:underline">{label}</Link></li>)}
+      </ul>
+    </nav>
+  );
+}
 
 export default async function SiteLayout({ children }: { children: ReactNode }) {
   const h = await headers();
@@ -45,20 +57,24 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
             <p className="mt-4 font-serif text-2xl">Humane Future</p>
             <p className="mt-1 text-band-muted">A kinder world for everyone.</p>
           </div>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4">
-            {FOOTER.map(([title, links]) => (
-              <nav key={title} aria-label={title}>
-                <h2 className="font-sans text-[1rem] font-semibold tracking-normal">{title}</h2>
-                <ul className="mt-3 space-y-0.5 text-[.9688rem] text-band-muted">
-                  {links.map(([href, label]) => <li key={href}><Link href={href} className="inline-block py-1 underline-offset-4 hover:text-band-ink hover:underline">{label}</Link></li>)}
-                </ul>
-              </nav>
-            ))}
+          <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-3">
+            {FOOTER.map(([title, links]) => <FooterNav key={title} title={title} links={links} />)}
           </div>
         </div>
         <div className="border-t border-[#ffffff2e]">
+          <section aria-labelledby="legal" className="wrap grid gap-x-12 gap-y-8 py-12 lg:grid-cols-[1.1fr_2.4fr]">
+            <div>
+              <h2 id="legal" className="font-serif text-[1.500rem] leading-tight">Legal and transparency</h2>
+              <p className="mt-2 max-w-[34ch] text-[.9688rem] text-band-muted">How we work, what we promise, and how to hold us to it.</p>
+            </div>
+            <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 md:grid-cols-3">
+              {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => <FooterNav key={g} title={GROUPS[g]} level="h3" links={inGroup(g).map((p) => [p.href, p.label])} />)}
+            </div>
+          </section>
+        </div>
+        <div className="border-t border-[#ffffff2e]">
           <div className="wrap py-5 text-[.9375rem] text-band-muted">
-            <p className="max-w-[80ch]">Humane Future is an independent advocacy project. It is not a registered charity or nonprofit organization, and it does not solicit donations.</p>
+            <p className="max-w-[80ch]">Humane Future is an independent, noncommercial animal rights advocacy project. It is not a registered charity, nonprofit corporation, government agency or certification program, and it does not solicit donations.</p>
           </div>
         </div>
       </footer>

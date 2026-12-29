@@ -128,7 +128,6 @@ PAGES_PROJECT=
 CLOUDFLARE_ACCOUNT_ID=
 CLOUDFLARE_API_TOKEN=
 # Optional: a project mailbox to show on the contact page. Never a personal address.
-PUBLIC_CONTACT_EMAIL=
 
 # Keep false until you have decided to launch publicly.
 ALLOW_INDEXING=false
@@ -271,6 +270,7 @@ publish() {
   local site answer; site=$(setting SITE_URL)
   [ -e tunnel/credentials.json ] && [ -n "$(setting TUNNEL_ID)" ] || die "set up the tunnel first. See docs/CLOUDFLARE.md"
   release_check || die "the release check failed."
+  curl -fsS "http://127.0.0.1:$(setting WEB_PORT)/about/privacy" | grep -q data-policy-draft && die "the policies are still drafts. See docs/CLOUDFLARE-PAGES.md"
   say ""; say "This makes $site visible to everyone on the internet."
   printf 'Type PUBLISH %s to approve: ' "${site#https://}"; read -r answer || answer=
   [ "$answer" = "PUBLISH ${site#https://}" ] || die "nothing was published."
@@ -349,15 +349,31 @@ upload() { wrangler pages deploy /site --project-name "$1" --branch "$2" --commi
 site_preview() {
   local p; p=$(project); site_ready
   say "Uploading a preview. It does not touch $(setting SITE_URL)."
-  upload "$p" preview || die "the preview was not uploaded."
+  upload "$p" preview || die "the preview was not uploaded. If Cloudflare says that the project was not found, run ./hf site setup first."
   printf '%s' "$DIGEST" > .site-state/previewed
   say "Anyone with the preview address can open it, unless you turned on the access policy (docs/CLOUDFLARE-PAGES.md)."
   say "When you have read it through: ./hf site release"
 }
 
+# Policy pages say "Draft for review" until exactly their present wording has been reviewed.
+policy_draft() { grep -ohE 'data-policy-draft="[a-f0-9]{12}"' site/build/about/privacy.html 2>/dev/null | head -1 | grep -oE '[a-f0-9]{12}' || true; }
+site_approve_policies() {
+  local version answer
+  [ -e site/build/about/privacy.html ] || die "run ./hf site build first, then read the policies with ./hf site view."
+  version=$(policy_draft)
+  [ -n "$version" ] || { say "These policies are already recorded as reviewed."; return; }
+  say "Policy wording $version. Record it as reviewed only when a qualified reviewer, and a lawyer where needed, has read every page."
+  say "Any later change to the wording, or to settings such as analytics, needs a new review."
+  printf 'Type REVIEWED to record this: '; read -r answer || answer=
+  [ "$answer" = REVIEWED ] || die "nothing was recorded."
+  set_value POLICIES_REVIEWED "$version"
+  say "Recorded. Now run build and preview again."
+}
+
 site_release() {
   local p site answer; p=$(project); site=$(setting SITE_URL)
   site_ready
+  [ -z "$(policy_draft)" ] || die "the policies are still drafts. After their review: ./hf site approve-policies"
   [ "$DIGEST" = "$(cat .site-state/previewed 2>/dev/null)" ] || die "upload this exact build as a preview first: ./hf site preview"
   site_changes
   say ""; say "This replaces the public site at $site for everyone on the internet."
@@ -393,6 +409,7 @@ site_command() {
     preview) site_preview ;;
     release) site_release ;;
     purge) site_purge ;;
+    approve-policies) site_approve_policies ;;
     *) cat <<'EOF'
 Usage: ./hf site <command>
 
@@ -401,6 +418,8 @@ Usage: ./hf site <command>
   check      Check the build again
   view       Open the build on this computer only. "hide" stops it.
   preview    Upload the checked build to a preview address
+  approve-policies
+             Record that the policy pages have been reviewed
   release    Put that same build on the public site, after your typed approval
   purge      Delete older versions from Cloudflare
 EOF
