@@ -91,6 +91,8 @@ test("petitions, letters, the checklist and the anatomy tool work", async ({ pag
   await expect(page.getByRole("link", { name: "Open the official page" }).first()).toHaveAttribute("href", /^https:/);
   await page.goto("/reach-out/templates?template=call-congress");
   await expect(page.getByLabel("Template", { exact: true })).toHaveValue("call-congress");
+  await page.goto("/reach-out/companies?company=demo-larkspur-care");
+  await expect(page.getByRole("link", { name: "Open in my email app" })).toHaveAttribute("href", /^mailto:care@example\.org\?/);
   await page.goto("/action/checklist");
   await page.getByRole("checkbox").first().check();
   await page.reload();

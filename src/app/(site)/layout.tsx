@@ -10,7 +10,7 @@ import { STATIC } from "@/lib/static-site";
 
 const FOOTER: [string, [string, string][]][] = [
   ["Research", [["/brands", "Brand database"], ["/accountability", "Accountability tracker"], ["/evidence", "Evidence library"], ["/alternatives", "Cruelty-free alternatives"], ["/news", "News and investigations"]]],
-  ["Take part", [["/action", "Action center"], ["/petitions", "Petitions"], ["/reach-out", "Contact directory"], ["/reach-out/templates", "Letters and scripts"], ["/dissection", "Dissection alternatives"]]],
+  ["Take part", [["/action", "Action center"], ["/petitions", "Petitions"], ["/reach-out", "Contact directory"], ["/reach-out/companies", "Email a company"], ["/reach-out/templates", "Letters and scripts"], ["/dissection", "Dissection alternatives"]]],
   ["Humane Future", [["/about", "About us"], ["/contact", "Contact"], ["/news/corrections", "Corrections log"], ["/accountability/criteria", "Scoring criteria"], ["/about/photo-credits", "Photo credits"]]],
 ];
 

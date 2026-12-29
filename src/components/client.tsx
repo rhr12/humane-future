@@ -13,8 +13,8 @@ export const NAV: [string, string][] = [
   ["/action", "Take action"],
   ["/dissection", "Students"],
   ["/reach-out", "Reach out"],
-  ["/news", "News"],
   ["/about", "About"],
+  ["/contact", "Contact us"],
 ];
 
 export function NavLinks({ className, onNavigate }: { className: string; onNavigate?: () => void }) {

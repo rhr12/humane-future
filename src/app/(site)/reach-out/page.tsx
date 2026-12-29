@@ -23,7 +23,7 @@ export default async function ReachOut({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHeader title="Reach out" image={{ src: "/images/sheep-field.jpg", alt: "A sheep looking toward the camera from a green field", position: "50% 60%" }}
-        aside={<div className="flex flex-wrap gap-3"><Link className="btn" href="/reach-out/templates">Letters and phone scripts</Link><Link className="btn btn-quiet" href="/petitions">Petition directory</Link></div>}>
+        aside={<div className="flex flex-wrap gap-3"><Link className="btn" href="/reach-out/companies">Email a company</Link><Link className="btn btn-quiet" href="/reach-out/templates">Letters and phone scripts</Link><Link className="btn btn-quiet" href="/petitions">Petition directory</Link></div>}>
         <p>A short, polite message from a real person carries weight. Here is who to contact and what to say.</p>
       </PageHeader>
       <div className="wrap divide-y divide-line">

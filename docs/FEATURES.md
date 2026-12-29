@@ -7,7 +7,7 @@
 | Homepage | Mission, featured investigations and actions, latest news, live figures, newsletter |
 | Brands | Profiles, seven classifications with justifications, four testing findings, certifications, statements, ownership and policy history, alternatives, filters |
 | Accountability | Investigations, questions, timelines, response tracking, transparency scores with published criteria, redacted correspondence |
-| Reach out | Contact directory, senators and representatives by state and county, letters and call scripts that fill in |
+| Reach out | Contact directory, senators and representatives by state and county, letters and call scripts that fill in, and a page that addresses a letter to a chosen company in the visitor’s own email app |
 | Action | Petitions, campaigns, printable checklist, handouts and social images |
 | Dissection | Virtual frog with quiz, state policies, resources, letters for students and parents |
 | Library and news | Evidence with source types, articles, corrections and retractions, archive, RSS |

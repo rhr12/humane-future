@@ -32,6 +32,18 @@ test("a visitor can find their senators and representatives by state and county"
   await expect(page.locator('a[href^="tel:"]').first()).toBeVisible();
 });
 
+test("a letter is addressed to the chosen company, and nothing is sent", async ({ page }) => {
+  const posts: string[] = [];
+  page.on("request", (r) => r.method() === "POST" && !r.url().includes("/api/analytics") && posts.push(r.url()));
+  await page.goto("/reach-out/companies");
+  const mail = page.getByRole("link", { name: "Open in my email app" });
+  await expect(mail).toHaveCount(0);
+  await page.getByLabel("Company", { exact: true }).selectOption({ label: "Larkspur Laboratories, Customer care (demonstration)" });
+  await page.getByLabel(/Brand or product/).fill("Example Balm");
+  await expect(mail).toHaveAttribute("href", /^mailto:care@example\.org\?subject=.+&body=.+Example%20Balm/);
+  expect(posts).toEqual([]);
+});
+
 test("letters fill in as the visitor types, and nothing is sent", async ({ page }) => {
   const posts: string[] = [];
   page.on("request", (r) => r.method() === "POST" && !r.url().includes("/api/analytics") && posts.push(r.url()));

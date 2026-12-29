@@ -102,7 +102,7 @@
   --color-current: currentColor;
   --font-serif: var(--font-newsreader), Georgia, serif;
   --font-sans: var(--font-hanken), system-ui, sans-serif;
-  --breakpoint-nav: 73rem;
+  --breakpoint-nav: 79rem;
 }
 
 @layer base {
