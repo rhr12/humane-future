@@ -192,6 +192,26 @@ describe("research packs", () => {
     expect(await importPack(pack)).toMatchObject({ brands: { added: 0, skipped: 1 } });
     expect(await db().brand.findUnique({ where: { slug: "pb" }, include: { findings: true, company: true } })).toMatchObject({ status: "IN_REVIEW", company: { slug: "p" }, findings: [{ finding: "UNDOCUMENTED" }] });
   });
+  it("refresh only records that nobody has worked on", async () => {
+    const v = (n: number) => ({
+      evidence: [{ slug: "r-ev", title: `Source ${n}`, author: "A", nature: "CORPORATE_CLAIM", category: "CORPORATE_POLICY", summary: "s", sourceUrl: "https://example.org/" }],
+      companies: [{ slug: "r-co", name: `Company ${n}`, statements: [{ text: `Statement ${n}`, sourceUrl: "https://example.org/" }] }],
+      brands: ["r-new", "r-edited", "r-child", "r-live"].map((slug) => ({ slug, name: `${slug} ${n}`, categories: ["SKINCARE"], companyId: "r-co", evidence: n === 1 || slug === "r-edited" ? ["r-ev"] : [], findings: [{ dimension: "INGREDIENT", summary: `v${n}` }] })),
+    });
+    await importPack(v(1));
+    const get = (slug: string) => db().brand.findUniqueOrThrow({ where: { slug }, include: { findings: true, evidence: true } });
+    await db().auditLog.create({ data: { actorId: staff.EDITOR.id, actorName: "editor", action: "record.update", entityType: "brands", entityId: (await get("r-edited")).id } });
+    await db().auditLog.create({ data: { actorId: staff.EDITOR.id, actorName: "editor", action: "record.update", entityType: "findings", entityId: (await get("r-child")).findings[0]!.id } });
+    await db().brand.update({ where: { slug: "r-live" }, data: { status: "PUBLISHED" } });
+    expect(await importPack(v(2))).toMatchObject({ brands: { skipped: 4, refreshed: 0 } });
+    expect(await get("r-new")).toMatchObject({ name: "r-new 1" });
+    expect(await importPack(v(2), { refresh: true })).toMatchObject({ evidence: { refreshed: 1 }, companies: { refreshed: 1 }, brands: { added: 0, refreshed: 1, kept: ["r-edited 1", "r-child 1", "r-live 1"] } });
+    expect(await get("r-new")).toMatchObject({ name: "r-new 2", status: "IN_REVIEW", evidence: [], findings: [{ summary: "v2" }] });
+    expect((await get("r-edited")).evidence).toMatchObject([{ title: "Source 2" }]);
+    expect(await get("r-live")).toMatchObject({ name: "r-live 1", status: "PUBLISHED", findings: [{ summary: "v1" }] });
+    expect((await db().corporateStatement.findMany({ where: { company: { slug: "r-co" } } })).map((s) => s.text)).toEqual(["Statement 2"]);
+    expect(await importPack(v(3), { refresh: true })).toMatchObject({ brands: { refreshed: 1 } });
+  });
   it("refuse attempts to publish or set hidden fields", async () => {
     await expect(importPack({ companies: [{ name: "Q", status: "PUBLISHED" }] })).rejects.toThrow(/unknown field status/);
     await expect(importPack({ users: [{ name: "Q" }] })).rejects.toThrow(/Unknown section/);

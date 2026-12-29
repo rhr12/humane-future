@@ -42,7 +42,7 @@ Text: open the message, choose “Prepare or manage the public version”, redac
 
 ## Research packs
 
-`./hf import <file>` adds records in bulk to the review queue. It cannot publish, and it never changes existing records. The JSON uses the field names in `src/lib/admin/resources.ts`, with web address names for links between records. Keep packs in `private-data/`, which Git ignores.
+`./hf import <file>` adds records in bulk to the review queue. It cannot publish, and it leaves existing records alone. `./hf import <file> --refresh` also replaces imported records that are still in review and that nobody has edited; it lists the ones it left alone. The JSON uses the field names in `src/lib/admin/resources.ts`, with web address names for links between records. Keep packs in `private-data/`, which Git ignores.
 
 ## Putting it on the public website
 

@@ -1,6 +1,6 @@
 # Launch readiness
 
-Status on 29 December 2026: **the software is ready for a preview. It is not approved for public launch.** The blockers below need a person.
+Status on 29 December 2026: **the owner approved a first release, and the site is online.** It carries no research records yet, and search engines are asked not to list it. The list below was written before the release. Items there may still be open.
 
 ## Finished
 
@@ -18,7 +18,7 @@ Status on 29 December 2026: **the software is ready for a preview. It is not app
 |---|---|
 | Types and code style | Passed |
 | Unit tests | 41 passed |
-| Database and permission tests | 30 passed |
+| Database and permission tests | 31 passed |
 | Browser and accessibility tests, server version | 104 passed, covering all policy pages in light and dark mode |
 | Browser and accessibility tests, static version | 15 passed in Cloudflare's local Pages emulator |
 | Known vulnerabilities in dependencies | None reported by `npm audit` |
@@ -29,15 +29,15 @@ Status on 29 December 2026: **the software is ready for a preview. It is not app
 
 | Item | Found on 29 December 2026 |
 |---|---|
-| `ourhumanefuture.org` | Error 522. Cloudflare forwards to an old address that does not answer |
-| `www.ourhumanefuture.org` | Error 525. It points to another server that refuses a secure connection |
-| `humane-future.pages.dev` | Does not exist, so no Pages project of that name has been created |
+| `ourhumanefuture.org` | Online, served by the Pages project over HTTPS |
+| `www.ourhumanefuture.org` | Redirects to `ourhumanefuture.org` |
+| `humane-future.pages.dev` | Online |
 | Nameservers | Cloudflare, active |
 | Mail records (MX, SPF, DKIM) | Present and pointing to iCloud. Not changed |
 | DMARC | No record. See [the guide](CLOUDFLARE-PAGES.md#5-email) |
 | DNSSEC | Off |
 
-The errors end when a Pages project has a release and the domain is attached to it. See [error 522](CLOUDFLARE-PAGES.md#if-the-domain-shows-error-522-or-525).
+If the domain ever shows an error, see [error 522 or 525](CLOUDFLARE-PAGES.md#if-the-domain-shows-error-522-or-525).
 
 ## Blockers
 
@@ -77,7 +77,6 @@ Questions for a lawyer. Nothing on the site claims an answer to them:
 - No system is perfectly secure. This one reduces what an attacker could reach and what a mistake could reveal.
 - The leak check compares longer passages. It can miss a few private words typed into a public field, so a person must read the preview.
 - Cloudflare handles every visitor's IP address, and Apple handles every email.
-- Uploads have not yet been made to the real Cloudflare service.
 - Accessibility has not been tested by people who use assistive technology, and there has been no independent security audit.
 - Newsletter sign-up and form delivery need a [separate backend](CLOUDFLARE-PAGES.md#features-that-need-a-separate-backend).
 - Old versions stay readable at their own addresses until `./hf site purge` deletes them.

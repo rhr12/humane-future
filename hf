@@ -496,7 +496,9 @@ case "${1:-help}" in
   status) dc --profile tunnel ps ;;
   logs) shift; dc --profile tunnel logs --tail 200 "$@" ;;
   admin) [ -n "${2:-}" ] || die "say which username, for example: ./hf admin fern"; dc exec -T jobs node_modules/.bin/tsx scripts/admin-create.ts "$2" ;;
-  import) [ -f "${2:-}" ] || die "say which file, for example: ./hf import private-data/research.json"; dc exec -T jobs sh -c 'cat > /tmp/pack.json && node_modules/.bin/tsx scripts/import-research.ts /tmp/pack.json; code=$?; rm -f /tmp/pack.json; exit $code' < "$2" ;;
+  import) [ -f "${2:-}" ] || die "say which file, for example: ./hf import private-data/research.json"
+    case "${3:-}" in ""|--refresh) ;; *) die "the only option is --refresh" ;; esac
+    dc exec -T jobs sh -c 'cat > /tmp/pack.json && node_modules/.bin/tsx scripts/import-research.ts /tmp/pack.json "$@"; code=$?; rm -f /tmp/pack.json; exit $code' sh ${3:+"$3"} < "$2" ;;
   legislators) dc exec -T jobs node_modules/.bin/tsx scripts/update-legislators.ts ;;
   backup) dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts create ;;
   backups) dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts list ;;
@@ -520,7 +522,8 @@ Usage: ./hf <command>
   site               Build, preview and release the public site on Cloudflare Pages
   status | logs      See what is running
   admin <username>   Create an administrator, or reset one who is locked out
-  import <file>      Add a research pack to the review queue
+  import <file>      Add a research pack to the review queue. With --refresh, also
+                     replace imported records that nobody has worked on yet
   legislators        Refresh members of Congress
   backup | backups   Make or list backups
   verify <name>      Check a backup
