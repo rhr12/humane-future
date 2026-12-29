@@ -1,5 +1,6 @@
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import type { Role } from "@/generated/prisma/enums";
+import { approveOpened, checkSheet, toCheck } from "@/lib/admin/check";
 import { importPack } from "@/lib/admin/import";
 import { publicationProblems } from "@/lib/admin/rules";
 import { approveAiChecked, remove, save, transition } from "@/lib/admin/service";
@@ -230,6 +231,47 @@ describe("research packs", () => {
     for (const slug of ["ai-edited", "ai-broken", "ai-none"]) expect((await get(slug)).status).toBe("IN_REVIEW");
     expect(await db().auditLog.count({ where: { action: "content.approve", entityId: (await get("ai-one")).id, actorId: staff.EDITOR.id } })).toBe(1);
     await db().contact.deleteMany({ where: { slug: { startsWith: "ai-" } } });
+  });
+  it("are checked one record at a time, sources before the brands that rest on them", async () => {
+    const url = "https://example.org/";
+    const pack = {
+      certifications: [{ slug: "c-cert", name: "C cert", organization: "O", criteria: "x", websiteUrl: url }],
+      evidence: [{ slug: "c-ev", title: "C source", author: "A", nature: "CORPORATE_CLAIM", category: "CORPORATE_POLICY", summary: "s", sourceUrl: `${url}policy`, checkNote: "“Never tested”" }],
+      companies: [{ slug: "c-co", name: "C company", statements: [{ text: "Never", sourceUrl: `${url}statement` }] }],
+      brands: [{ slug: "c-brand", name: "C brand", categories: ["SKINCARE"], companyId: "c-co", classification: "VERIFIED_CRUELTY_FREE", classificationJustification: "Listed in the official directory.", evidence: ["c-ev"], "brand-certifications": [{ certificationId: "c-cert", state: "CERTIFIED", listingUrl: `${url}listing` }] }],
+    };
+    await importPack(pack);
+    const mine = async () => (await toCheck()).items.filter((x) => String(x.row.slug).startsWith("c-"));
+    const names = async () => (await mine()).map((x) => x.row.slug);
+    const approve = async (user = staff.EDITOR, seen?: string) => { const { resource, row } = (await mine())[0]!; return approveOpened(user, resource.key, row.id, seen ?? (row.updatedAt as Date).toISOString()); };
+    expect(await names()).toEqual(["c-ev", "c-cert", "c-co"]);
+    expect((await toCheck()).waiting).toBeGreaterThan(0);
+    const sheet = await checkSheet((await mine())[0]!);
+    expect(sheet.links).toEqual([{ url: `${url}policy`, label: "C source" }]);
+    expect(sheet.notes.map((n) => n.body)).toEqual(["From the research file: “Never tested”"]);
+
+    const ev = await db().evidence.findUniqueOrThrow({ where: { slug: "c-ev" } });
+    await db().internalNote.create({ data: { entityType: "evidence", entityId: ev.id, body: "Written by a former member" } });
+    await importPack({ ...pack, evidence: [{ ...pack.evidence[0]!, checkNote: "“Second”" }] }, { refresh: true });
+    expect((await db().internalNote.findMany({ where: { entityId: ev.id } })).map((n) => n.body).sort()).toEqual(["From the research file: “Second”", "Written by a former member"]);
+
+    await expect(approve(staff.RESEARCHER)).rejects.toThrow();
+    expect((await approve(staff.EDITOR, new Date(0).toISOString())).message).toMatch(/changed after you opened/);
+    expect(await db().evidence.findUnique({ where: { slug: "c-ev" } })).toMatchObject({ status: "IN_REVIEW", verifiedAt: null });
+    for (let n = 0; n < 3; n++) expect((await approve()).message).toBeUndefined();
+    expect(await names()).toEqual(["c-brand"]);
+    expect((await checkSheet((await mine())[0]!)).links.map((l) => l.url)).toEqual([`${url}policy`, `${url}listing`]);
+    expect((await approve()).message).toBeUndefined();
+    expect(await names()).toEqual([]);
+    expect(await db().brand.findUnique({ where: { slug: "c-brand" }, include: { certifications: true } })).toMatchObject({ status: "PUBLISHED", lastVerifiedAt: today(), certifications: [{ verifiedAt: today() }] });
+    expect(await db().auditLog.count({ where: { action: "record.sources_opened", actorId: staff.EDITOR.id } })).toBe(4);
+    await expect(importPack({ evidence: [{ ...pack.evidence[0]!, slug: "c-long", checkNote: "x".repeat(2001) }] })).rejects.toThrow(/checkNote/);
+
+    const brand = await db().brand.findUniqueOrThrow({ where: { slug: "c-brand" } });
+    await db().brand.delete({ where: { id: brand.id } });
+    await db().company.delete({ where: { slug: "c-co" } });
+    await db().evidence.delete({ where: { slug: "c-ev" } });
+    await db().certification.delete({ where: { slug: "c-cert" } });
   });
   it("refuse attempts to publish or set hidden fields", async () => {
     await expect(importPack({ companies: [{ name: "Q", status: "PUBLISHED" }] })).rejects.toThrow(/unknown field status/);

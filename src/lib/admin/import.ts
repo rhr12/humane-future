@@ -9,6 +9,8 @@ export type Pack = Record<string, Entry[]>;
 
 /** Parents before the records that refer to them. */
 const ORDER = ["certifications", "evidence", "companies", "brands", "products", "contacts", "petitions", "campaigns", "resources", "state-policies", "templates", "investigations", "articles", "corrections"];
+/** Marks notes that came with a pack, so a refresh never removes one a person wrote. */
+const NOTE = "From the research file: ";
 const keyField = (r: Resource) => (r.fields.some((f) => f.type === "slug") ? "slug" : r.key === "state-policies" ? "code" : null);
 
 async function idFor(to: string, slug: string, where: string) {
@@ -20,7 +22,7 @@ async function idFor(to: string, slug: string, where: string) {
 
 async function parse(r: Resource, entry: Entry, where: string) {
   const checkable = AI_CHECKABLE.includes(r.key);
-  const known = new Set([...r.fields.map((f) => f.name), ...(r.children ?? []), ...(checkable ? ["aiCheckedOn"] : [])]);
+  const known = new Set([...r.fields.map((f) => f.name), ...(r.children ?? []), ...(checkable ? ["aiCheckedOn"] : []), ...(r.publishable ? ["checkNote"] : [])]);
   const unknown = Object.keys(entry).filter((k) => !known.has(k));
   if (unknown.length) throw new Error(`${where}: unknown field ${unknown.join(", ")}.`);
   const form = new FormData();
@@ -37,6 +39,8 @@ async function parse(r: Resource, entry: Entry, where: string) {
   // The parent link is filled in by the importer.
   const errors = Object.entries(out.errors).filter(([k]) => k !== r.parent?.field);
   if (errors.length) throw new Error(`${where}: ${errors.map(([k, m]) => `${k}: ${m}`).join(" ")}`);
+  const note = entry.checkNote;
+  if (note !== undefined && (typeof note !== "string" || note.length > 2000)) throw new Error(`${where}: checkNote must be text of 2,000 characters or fewer.`);
   const ai = entry.aiCheckedOn;
   if (ai && !z.iso.date().safeParse(ai).success) throw new Error(`${where}: aiCheckedOn must be a date.`);
   return { ...out.data, ...(checkable && { aiCheckedOn: ai ? new Date(`${String(ai)}T00:00:00Z`) : null }), ...Object.fromEntries(Object.entries(out.relations).map(([k, v]) => [k, { connect: v }])) };
@@ -86,6 +90,9 @@ export async function importPack(pack: Pack, { refresh = false } = {}) {
         ? await delegate(r).update({ where: { id: existing.id }, data: { ...data, ...relink } })
         : await delegate(r).create({ data: { ...data, isDemo: false, status: "IN_REVIEW" } });
       for (const [child, c] of children) await delegate(child).create({ data: { ...c, [parentField(child)]: row.id } });
+      // Private help for the person who checks the record. Notes written by staff are kept.
+      if (existing) await db().internalNote.deleteMany({ where: { entityType: key, entityId: row.id, authorId: null, body: { startsWith: NOTE } } });
+      if (entry.checkNote) await db().internalNote.create({ data: { entityType: key, entityId: row.id, body: NOTE + entry.checkNote } });
       await db().reviewDecision.create({ data: { entityType: key, entityId: row.id, action: "SUBMITTED", comment: `${existing ? "Refreshed" : "Imported"} from a research pack. Open every source before approving.` } });
       if (existing) count.refreshed++;
       else count.added++;

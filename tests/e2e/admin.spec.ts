@@ -30,7 +30,7 @@ test("admin pages are accessible in both themes", async ({ page }) => {
   await signIn(page);
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    for (const p of ["", "/review", "/content/brands", "/content/brands/new", "/content/correspondence", "/follow-ups", "/files", "/inbox", "/outbox", "/subscribers", "/analytics", "/users", "/audit", "/data", "/account"]) {
+    for (const p of ["", "/review", "/check", "/content/brands", "/content/brands/new", "/content/correspondence", "/follow-ups", "/files", "/inbox", "/outbox", "/subscribers", "/analytics", "/users", "/audit", "/data", "/account"]) {
       await page.goto(`/admin${p}`);
       const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       expect(violations.map((v) => `${scheme} ${p} ${v.id}: ${v.nodes[0]!.target.join(" ")}`)).toEqual([]);
@@ -48,6 +48,25 @@ test("records checked with AI are approved together, and labeled in public", asy
   const row = page.getByRole("listitem").filter({ hasText: "AI-checked test resource" });
   await expect(row).toContainText("Checked against its source with AI Dec 29, 2026");
   await expect(row).not.toContainText("Verified");
+});
+
+test("sources are checked one at a time with one button", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/review");
+  await page.getByRole("link", { name: "Check 2, one at a time" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Check source one" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Check source one/ })).toHaveAttribute("href", "https://example.org/one");
+  await expect(page.getByText("PRIVATENOTE")).toBeVisible();
+  await page.getByRole("link", { name: "Skip for now" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Check source two" })).toBeVisible();
+  await page.getByRole("button", { name: "I opened it and it matches" }).click();
+  await expect(page.getByText("You skipped 1 record")).toBeVisible();
+  await page.getByRole("link", { name: "Go back to the first one" }).click();
+  await page.getByRole("button", { name: "I opened it and it matches" }).click();
+  await expect(page.getByText("Nothing is waiting for a source check.")).toBeVisible();
+  const live = await page.request.get("/evidence/e2e-check-one");
+  expect(live.status()).toBe(200);
+  expect(await live.text()).not.toContain("PRIVATENOTE");
 });
 
 test("a brand goes from draft to public only when it is ready", async ({ page }) => {

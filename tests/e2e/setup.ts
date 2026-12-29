@@ -13,4 +13,6 @@ await db().legislator.createMany({ data: [person("T1", "Invented Senator One", "
 await db().countyDistrict.createMany({ data: [{ countyFips: "06001", district: 1, state: "CA", countyName: "Test County" }, { countyFips: "06001", district: 2, state: "CA", countyName: "Test County" }, { countyFips: "06003", district: 3, state: "CA", countyName: "Other County" }] });
 await db().dataSource.createMany({ data: ["legislators", "county-districts"].map((key) => ({ key, label: key, sourceUrl: "https://example.org", detail: "999", retrievedAt: new Date() })) });
 await db().resource.create({ data: { slug: "e2e-ai-checked", title: "AI-checked test resource", section: "VOLUNTEER", provider: "Test", description: "Waiting for a group approval.", url: "https://example.org/ai", status: "IN_REVIEW", aiCheckedOn: new Date("2026-12-29") } });
+for (const n of ["one", "two"]) await db().evidence.create({ data: { slug: `e2e-check-${n}`, title: `Check source ${n}`, author: "Test", summary: "Waiting for a person.", category: "CORPORATE_POLICY", nature: "CORPORATE_CLAIM", sourceUrl: `https://example.org/${n}`, status: "IN_REVIEW" } });
+await db().internalNote.create({ data: { entityType: "evidence", entityId: (await db().evidence.findUniqueOrThrow({ where: { slug: "e2e-check-one" } })).id, body: "PRIVATENOTE Find the first sentence." } });
 await resetConnections();

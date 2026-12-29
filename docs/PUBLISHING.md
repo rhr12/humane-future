@@ -46,6 +46,8 @@ Text: open the message, choose “Prepare or manage the public version”, redac
 
 ## Records checked with AI
 
+Everything else needs a person. **Review queue → Check, one at a time** shows a record with its links, any `checkNote` from the pack and the full text it would publish. One button dates the record under your name and approves it. Sources come before the brands that rest on them. Notes are private and never reach the public site.
+
 A pack can mark a contact, resource, petition or state policy with `aiCheckedOn`, the date on which AI compared it with its source. The review queue then offers one button that approves all of them. Every record still has to pass the publication rules, and the approval is logged under the editor's name.
 
 - The public site says “Checked against its source with AI” for these. “Verified” is kept for records that a person dated.

@@ -1,10 +1,12 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { Role } from "@/generated/prisma/enums";
 import { act, Problem, type ActionState } from "@/lib/admin/act";
+import { approveOpened } from "@/lib/admin/check";
 import { getResource } from "@/lib/admin/resources";
 import { approveAiChecked, recheckEvidence, remove, save, transition } from "@/lib/admin/service";
 import { audit } from "@/lib/audit";
@@ -181,6 +183,16 @@ export async function approveChecked(): Promise<S> {
     const { approved, problems } = await approveAiChecked(me);
     const done = `${approved} approved. They reach the public site with the next release.`;
     return problems.length ? { message: `${done} Not approved: ${problems.join(" ")}` } : done;
+  });
+}
+
+export async function approveSources(key: string, id: string, seen: string, after: string): Promise<S> {
+  return act("content.publish", async (me) => {
+    const result = await approveOpened(me, key, id, seen);
+    if (result.message) return { message: result.message };
+    revalidatePath("/", "layout");
+    // The address changes each time, so the next record opens at the top.
+    redirect(`/admin/check?${new URLSearchParams({ ...(after && { after }), done: id })}`);
   });
 }
 
