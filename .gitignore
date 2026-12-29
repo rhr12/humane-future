@@ -1,0 +1,61 @@
+# Dependencies and builds
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+src/generated/
+
+# Secrets and environment. Only the example may be committed.
+.env
+.env.*
+production.env
+*.env.local
+/.hf-state
+/tunnel/
+/site/
+/.site-state/
+.wrangler/
+cert.pem
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+secrets/
+.npmrc
+
+# Production data, private correspondence, research packs, backups
+/private-data/
+/data/
+/backups/
+*.dump
+*.sql.gz
+*.tar.gz
+*.bak
+exports/
+
+# Host-specific deployment settings
+docker-compose.override.yml
+compose.override.yml
+deploy.local/
+tailscale*.json
+
+# Test output
+playwright-report/
+test-results/
+blob-report/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.log
+npm-debug.log*

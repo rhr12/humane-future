@@ -1,0 +1,555 @@
+#!/usr/bin/env bash
+# Runs the production copy of Humane Future on this computer. Works with the Bash that ships with macOS.
+set -euo pipefail
+cd "$(dirname "$0")"
+ENV_FILE=production.env
+STATE=.hf-state
+say() { printf '%s\n' "$*"; }
+die() { printf 'Stopped: %s\n' "$*" >&2; exit 1; }
+setting() { [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -1 || true; }
+dc() {
+  [ -f "$ENV_FILE" ] || die "production.env is missing. Run ./hf setup first."
+  docker compose --env-file "$ENV_FILE" -f compose.yaml "$@"
+}
+# In use by a program, or claimed by another container even if that container is stopped.
+port_busy() {
+  if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; then return 0; fi
+  if (exec 3<>"/dev/tcp/127.0.0.1/$1") >/dev/null 2>&1; then return 0; fi
+  [ -n "$(port_owner "$1")" ]
+}
+port_owner() {
+  local ids; ids=$(docker ps -aq 2>/dev/null) || return 0
+  [ -n "$ids" ] || return 0
+  # shellcheck disable=SC2086
+  docker inspect --format '{{.Name}}{{range .HostConfig.PortBindings}}{{range .}} :{{.HostPort}}{{end}}{{end}} ' $ids 2>/dev/null | grep -v '^/humane-future-' | grep ":$1 " | sed 's|^/||; s/ .*//' | head -1 || true
+}
+tailscale_cli() {
+  if command -v tailscale >/dev/null 2>&1; then echo tailscale
+  elif [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]; then echo /Applications/Tailscale.app/Contents/MacOS/Tailscale; fi
+}
+# HTTPS ports that Tailscale Serve or Funnel already uses, one per line. Reads only.
+serve_ports() {
+  local cli; cli=$(tailscale_cli); [ -n "$cli" ] || return 0
+  "$cli" serve status --json 2>/dev/null | grep -oE '"([^"/]*:)?[0-9]{2,5}" *:' | grep -oE '[0-9]{2,5}"' | tr -d '"' | sort -un || true
+}
+# 8443 is skipped even when it looks free: other self-hosted apps often use it.
+admin_https_port() {
+  local p used; used=" 443 8443 $(serve_ports | tr '\n' ' ') "
+  p=$(setting ADMIN_HTTPS_PORT); p=${p:-9443}
+  while case "$used" in *" $p "*) true ;; *) port_busy "$p" ;; esac; do p=$((p + 1)); done
+  echo "$p"
+}
+set_value() { # name value
+  grep -v "^$1=" "$ENV_FILE" > "$ENV_FILE.new" || true
+  printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE.new"
+  chmod 600 "$ENV_FILE.new"; mv "$ENV_FILE.new" "$ENV_FILE"
+}
+wait_healthy() {
+  dc up -d --wait --wait-timeout 180 || { dc ps; die "a service did not become healthy. See: ./hf logs"; }
+}
+build() { dc build --pull migrate web admin; }
+
+preflight() {
+  # Reads only. Starts, stops and changes nothing.
+  local problems=0 free name p
+  say "Computer:   $(uname -sm)"
+  command -v docker >/dev/null || die "Docker is not installed or not on the PATH."
+  docker info >/dev/null 2>&1 || die "Docker is not running."
+  say "Docker:     $(docker version --format '{{.Server.Version}}'), $(docker info --format '{{.Architecture}}, {{.NCPU}} CPUs')"
+  docker compose version >/dev/null 2>&1 || die "Docker Compose is not available."
+  say "Compose:    $(docker compose version --short)"
+  free=$(df -k . | awk 'NR==2 {print int($4/1048576)}')
+  say "Free disk:  ${free} GB"
+  [ "$free" -ge 10 ] || { say "  Warning: at least 10 GB is recommended."; problems=1; }
+  say ""
+  say "Compose projects already here (left alone):"
+  docker compose ls --all 2>/dev/null | sed 's/^/  /'
+  if docker compose ls --all --format json 2>/dev/null | grep -q '"Name":"humane-future"'; then
+    say "  humane-future exists already: this is an existing installation."
+  else
+    for name in db-data public-files private-files; do
+      if docker volume inspect "humane-future_$name" >/dev/null 2>&1; then say "  Warning: a volume called humane-future_$name exists. It would be reused."; problems=1; fi
+    done
+    say ""
+    for p in "$(setting WEB_PORT)" "$(setting ADMIN_PORT)" "$(setting PREVIEW_PORT)"; do
+      [ -n "$p" ] || continue
+      if port_busy "$p"; then name=$(port_owner "$p"); say "Port $p:  in use${name:+ by the container $name}. Choose another in production.env."; problems=1; else say "Port $p:  free"; fi
+    done
+  fi
+  if [ -n "$(tailscale_cli)" ]; then
+    say "Tailscale:  ports already served: $(serve_ports | tr '\n' ' ')"
+    say "            the admin area would use $(admin_https_port), which is free. See ./hf tailscale"
+  else
+    say "Tailscale:  not found on this computer."
+  fi
+  say ""
+  if [ "$problems" = 0 ]; then say "Ready."; else say "Look at the warnings above before going on."; return 1; fi
+}
+
+own_folder() {
+  mkdir -p "$1" && chmod 700 "$1" 2>/dev/null || true
+  # Docker Desktop maps file ownership by itself. On Linux the containers' user (1000) must own the folder.
+  if [ "$(uname)" = Linux ] && [ "$(stat -c %u "$1")" != 1000 ]; then
+    chown 1000:1000 "$1" 2>/dev/null || say "Run this once so files can be written: sudo chown 1000:1000 $1"
+  fi
+}
+
+setup() {
+  [ ! -e "$ENV_FILE" ] || die "production.env already exists. It was not changed."
+  command -v openssl >/dev/null || die "openssl is needed to create passwords."
+  local web=3480 admin
+  while port_busy "$web"; do web=$((web + 1)); done
+  admin=$((web + 1)); while port_busy "$admin"; do admin=$((admin + 1)); done
+  local preview=$((admin + 1)); while port_busy "$preview"; do preview=$((preview + 1)); done
+  umask 077
+  cat > "$ENV_FILE" <<EOF
+# Production settings for this computer. Never commit or share this file.
+# Keep a copy of APP_SECRET and FORM_SECRET in a password manager: without them, two-step
+# sign-in keys, messages and subscriber addresses in a backup cannot be read.
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+PUBLIC_DB_PASSWORD=$(openssl rand -hex 24)
+INTAKE_DB_PASSWORD=$(openssl rand -hex 24)
+APP_SECRET=$(openssl rand -hex 32)
+# Encrypts what visitors submit. The public site holds this one and never APP_SECRET.
+FORM_SECRET=$(openssl rand -hex 32)
+
+# Both ports are bound to 127.0.0.1 only.
+WEB_PORT=$web
+ADMIN_PORT=$admin
+PREVIEW_PORT=$preview
+SITE_URL=http://127.0.0.1:$web
+BACKUP_PATH=./backups
+
+# "pages": the public site is uploaded to Cloudflare Pages as files, and nothing connects to
+# this computer. "tunnel": this computer serves the public site through Cloudflare Tunnel.
+HOSTING=pages
+# "./hf site setup" fills these in. The token may only edit Cloudflare Pages.
+PAGES_PROJECT=
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_API_TOKEN=
+# Optional: a project mailbox to show on the contact page. Never a personal address.
+
+# Keep false until you have decided to launch publicly.
+ALLOW_INDEXING=false
+# "cloudflare" behind Cloudflare Tunnel, which "./hf tunnel" sets. "true" only behind
+# another reverse proxy that sets X-Forwarded-For itself.
+TRUST_PROXY=false
+# "./hf site requests" sets these, so visitors can ask for a brand without email.
+BRAND_REQUESTS=
+COLLECT_KEY=
+# Optional: the 32-character site token from Cloudflare Web Analytics.
+CF_WEB_ANALYTICS_TOKEN=
+# HTTPS port for the admin area on your Tailscale network. Never 443 or 8443 if another
+# service uses them. "./hf tailscale" checks.
+ADMIN_HTTPS_PORT=9443
+# true once a second person can review.
+REQUIRE_SECOND_REVIEWER=false
+# Must be true when the admin site is opened over HTTPS, as with Tailscale Serve.
+ADMIN_COOKIE_SECURE=true
+
+BACKUP_HOUR_UTC=9
+BACKUP_KEEP=14
+# Optional: a "push" monitor address that expects one ping a day.
+BACKUP_PING_URL=
+# Optional outgoing mail. Every message still needs a person's approval.
+SMTP_URL=
+MAIL_FROM=
+EOF
+  own_folder backups
+  say "Wrote production.env with random passwords. Site port $web, admin port $admin."
+  say "Next: ./hf preflight, then ./hf start"
+}
+
+# Settings introduced by later versions.
+complete_settings() {
+  if [ -z "$(setting FORM_SECRET)" ]; then set_value FORM_SECRET "$(setting APP_SECRET)"; say "Added FORM_SECRET to production.env."; fi
+  if [ -z "$(setting PREVIEW_PORT)" ]; then
+    local p=3482; while [ "$p" = "$(setting WEB_PORT)" ] || [ "$p" = "$(setting ADMIN_PORT)" ] || port_busy "$p"; do p=$((p + 1)); done
+    set_value PREVIEW_PORT "$p"
+  fi
+  # An installation that already has a tunnel keeps it.
+  if [ -z "$(setting HOSTING)" ]; then set_value HOSTING "$([ -e tunnel/credentials.json ] && echo tunnel || echo pages)"; fi
+}
+
+tailscale_help() {
+  # Prints commands. Runs none of them.
+  local cli port; cli=$(tailscale_cli); port=$(admin_https_port)
+  [ -n "$cli" ] || { say "Tailscale was not found, so ports it serves could not be checked."; cli=tailscale; }
+  say "Ports Tailscale already serves here: $(serve_ports | tr '\n' ' ')"
+  say ""
+  if "$cli" serve status 2>/dev/null | grep -q "127.0.0.1:$(setting ADMIN_PORT)\$"; then say "The admin area is already served. Nothing to do."; return; fi
+  say "To open the admin area on your private network only, run:"
+  say "  $cli serve --bg --https=$port http://127.0.0.1:$(setting ADMIN_PORT)"
+  say "To close it again:"
+  say "  $cli serve --https=$port off"
+  say ""
+  say "Do not use \"funnel\" for this, and do not run \"serve reset\": that would remove your other services too."
+}
+
+CLOUDFLARED=$(sed -n 's|.*image: \(cloudflare/cloudflared:.*\)|\1|p' compose.yaml)
+cf() { docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/nonroot -v "$PWD/tunnel:/home/nonroot/.cloudflared" "$CLOUDFLARED" "$@"; } # sensitive-check: allow
+
+tunnel_setup() {
+  # Creates the tunnel and its DNS records. Does not start it, so nothing becomes reachable.
+  local domain="${1:-}" id
+  need_tunnel_hosting
+  case "$domain" in ""|*/*|www.*) die "give the bare domain, for example: ./hf tunnel example.org" ;; esac
+  [ ! -e tunnel/credentials.json ] || die "a tunnel is already set up in tunnel/."
+  mkdir -p tunnel && chmod 700 tunnel
+  say "A link will appear. Open it, sign in to Cloudflare and choose $domain."
+  cf tunnel login
+  [ -e tunnel/cert.pem ] || die "Cloudflare sign-in did not finish. Nothing was created."
+  cf tunnel create humane-future
+  id=$(cd tunnel && ls ./*.json 2>/dev/null | sed 's|^\./||; s|\.json$||' | head -1)
+  [ -n "$id" ] || die "the tunnel was not created."
+  mv "tunnel/$id.json" tunnel/credentials.json
+  sed "s/__DOMAIN__/$domain/g" deploy/cloudflared.yml.template > tunnel/config.yml
+  # The container reads these as another user. The folder itself stays closed to others.
+  chmod 644 tunnel/credentials.json tunnel/config.yml
+  set_value TUNNEL_ID "$id"; set_value SITE_URL "https://$domain"; set_value TRUST_PROXY cloudflare
+  cf tunnel route dns "$id" "$domain" || say "Add this record by hand: CNAME $domain to $id.cfargotunnel.com, proxied. Remove old A or CNAME records first."
+  cf tunnel route dns "$id" "www.$domain" || say "Add this record by hand: CNAME www to $id.cfargotunnel.com, proxied."
+  # This certificate can change the whole Cloudflare zone and is no longer needed.
+  rm -f tunnel/cert.pem
+  say ""; say "Tunnel prepared but NOT running. The site is still private."
+  say "Next: ./hf start, then ./hf check. Only ./hf publish makes it public."
+}
+
+RESULT=0
+ok() { say "  ok      $1"; }
+bad() { say "  PROBLEM $1"; RESULT=1; }
+expect() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (expected $3, found $2)"; fi; }
+status_of() { curl -s -o /dev/null -m 10 -w '%{http_code}' "$@" || true; }
+
+# Without this, exec would swallow the approval typed at the next prompt.
+dcx() { dc exec -T "$@" </dev/null; }
+release_check() {
+  # Proves the separation on the running containers. Changes nothing.
+  local web admin path out
+  web="http://127.0.0.1:$(setting WEB_PORT)"; admin="http://127.0.0.1:$(setting ADMIN_PORT)"
+  say "Public site"
+  expect "answers" "$(status_of "$web/api/health")" 200
+  for path in /admin /admin/login /admin/data /api/admin/export /api/admin/files/x/1 /ADMIN /%61dmin //admin; do expect "$path does not exist" "$(status_of --path-as-is -L "$web$path")" 404; done
+  out=$(dcx web sh -c 'env' | cut -d= -f1 | grep -E '^(DATABASE_URL|APP_SECRET|SMTP_URL|POSTGRES_PASSWORD|TUNNEL)' | tr '\n' ' ' || true)
+  expect "holds no private credentials" "${out:-none}" none
+  expect "holds no private files" "$(dcx web sh -c 'ls /data | tr "\n" " "')" "public "
+  out=$(dcx web node -e 'fetch("http://admin:3000/admin/login",{signal:AbortSignal.timeout(4000)}).then(()=>console.log("reachable"),()=>console.log("unreachable"))')
+  expect "cannot reach the admin container" "$out" unreachable
+  out=$(dcx web node -e '
+    const net=require("net"),port=+process.argv[1];
+    const t=[["host.docker.internal",port],["gateway.docker.internal",port],["192.168.65.254",port],["172.17.0.1",port],["1.1.1.1",443]];
+    Promise.all(t.map(([h,p])=>new Promise(r=>{const s=net.connect({host:h,port:p,timeout:3000});s.on("connect",()=>{s.destroy();r(h)});for(const e of ["error","timeout"])s.on(e,()=>{s.destroy();r("")})}))).then(x=>{console.log(x.filter(Boolean).join(" ")||"no route");process.exit()})' "$(setting ADMIN_PORT)")
+  expect "has no route to this computer, its other services or the internet" "$out" "no route"
+  say "Admin"
+  expect "answers on this computer" "$(status_of "$admin/api/health")" 200
+  expect "refuses anything that came through Cloudflare" "$(status_of -H 'cf-ray: test' "$admin/admin/login")" 404
+  out=$(docker ps --filter label=com.docker.compose.project=humane-future --format '{{.Ports}}' | grep -oE '[0-9.:\[\]]+:[0-9]+->' | grep -v '^127\.0\.0\.1:' || true)
+  expect "all ports are limited to this computer" "${out:-none}" none
+  say "Database"
+  dcx jobs node_modules/.bin/tsx scripts/check-release.ts || RESULT=1
+  if [ "$(setting HOSTING)" != tunnel ]; then
+    say "Hosting"
+    expect "no tunnel or other connection from the internet is running" "$(dc --profile tunnel ps -q tunnel 2>/dev/null | wc -l | tr -d ' ')" 0
+    say "  --      the public site is uploaded as files. See ./hf site"
+    say ""
+    if [ "$RESULT" = 0 ]; then say "All checks passed."; else say "Do not release until every problem above is fixed."; return 1; fi
+    return 0
+  fi
+  say "Tunnel"
+  if [ -e tunnel/config.yml ]; then
+    if docker run --rm -v "$PWD/tunnel/config.yml:/c.yml:ro" "$CLOUDFLARED" tunnel --config /c.yml ingress validate >/dev/null 2>&1; then ok "configuration is valid"; else bad "configuration is not valid"; fi
+    out=$(sed -n 's/.*service: *//p' tunnel/config.yml | sort -u | tr '\n' ' ')
+    expect "leads only to the public container" "$out" "http://web:3000 http_status:404 "
+    expect "site address uses https" "$(setting SITE_URL | cut -d: -f1)" https
+  else say "  --      not set up yet"; fi
+  if [ -n "$(dc --profile tunnel ps -q tunnel 2>/dev/null)" ]; then say "  --      running: the site IS public"; else say "  --      not running: the site is private"; fi
+  say ""
+  if [ "$RESULT" = 0 ]; then say "All checks passed."; else say "Do not publish until every problem above is fixed."; return 1; fi
+}
+
+need_tunnel_hosting() { [ "$(setting HOSTING)" = tunnel ] || die "the public site is hosted on Cloudflare Pages, so no tunnel is used. See ./hf site"; }
+publish() {
+  need_tunnel_hosting
+  local site answer; site=$(setting SITE_URL)
+  [ -e tunnel/credentials.json ] && [ -n "$(setting TUNNEL_ID)" ] || die "set up the tunnel first. See docs/CLOUDFLARE.md"
+  release_check || die "the release check failed."
+  curl -fsS "http://127.0.0.1:$(setting WEB_PORT)/about/privacy" | grep -q data-policy-draft && die "the policies are still drafts. See docs/CLOUDFLARE-PAGES.md"
+  say ""; say "This makes $site visible to everyone on the internet."
+  printf 'Type PUBLISH %s to approve: ' "${site#https://}"; read -r answer || answer=
+  [ "$answer" = "PUBLISH ${site#https://}" ] || die "nothing was published."
+  dc --profile tunnel up -d --wait --wait-timeout 90 tunnel || { dc --profile tunnel stop tunnel; die "the tunnel could not connect, so it was stopped. See: ./hf logs tunnel"; }
+  say "Public. To take it offline at once: ./hf unpublish"
+}
+
+# ── Static site on Cloudflare Pages ──
+once() { dc --profile site run --rm --no-deps "$@"; }
+wrangler() { once -T uploader "$@" </dev/null; }
+project() { local p; p=$(setting PAGES_PROJECT); [ -n "$p" ] && [ -n "$(setting CLOUDFLARE_API_TOKEN)" ] || die "connect Cloudflare first: ./hf site setup"; echo "$p"; }
+site_image() { docker image inspect "$1:$(setting HF_TAG)" >/dev/null 2>&1 || dc --profile site build "$2"; }
+
+site_setup() {
+  local domain account token name out
+  say "This stores what is needed to upload to Cloudflare Pages. It uploads nothing."
+  printf 'Domain [ourhumanefuture.org]: '; read -r domain || true; domain=${domain:-ourhumanefuture.org}
+  case "$domain" in *[!a-z0-9.-]*|www.*|"") die "give the bare domain, for example: example.org" ;; esac
+  printf 'Pages project name [humane-future]: '; read -r name || true; name=${name:-humane-future}
+  case "$name" in *[!a-z0-9-]*|-*|"") die "use lowercase letters, digits and hyphens." ;; esac
+  printf 'Cloudflare account ID: '; read -r account
+  case "$account" in *[!a-f0-9]*|"") die "the account ID is 32 letters and digits." ;; esac
+  [ "${#account}" = 32 ] || die "the account ID is 32 letters and digits."
+  printf 'API token (typing stays hidden): '; read -rs token; say ""
+  case "$token" in *[!A-Za-z0-9_-]*|"") die "that does not look like an API token." ;; esac
+  set_value SITE_URL "https://$domain"; set_value HOSTING pages; set_value PAGES_PROJECT "$name"
+  set_value CLOUDFLARE_ACCOUNT_ID "$account"; set_value CLOUDFLARE_API_TOKEN "$token"
+  site_image humane-future-pages uploader
+  if out=$(wrangler pages project create "$name" --production-branch main 2>&1); then say "Created the empty project $name."
+  elif printf '%s' "$out" | grep -qi "already exists"; then say "The project $name exists already."
+  else printf '%s\n' "$out" | tail -5; die "Cloudflare did not accept this. Check the account ID, and that the token may edit Cloudflare Pages."; fi
+  say "Next: ./hf start, then ./hf site build"
+}
+
+# Compares site/build with the database as it is now. Prints problems, and sets DIGEST.
+site_check() {
+  local out
+  [ -e site/build/index.html ] || die "there is no build yet. Run ./hf site build"
+  out=$(once -T site-check < "$ENV_FILE") || return 1
+  DIGEST=$(printf '%s\n' "$out" | sed -n 's/^PASSED //p')
+  [ -n "$DIGEST" ] || return 1
+  printf '%s\n' "$out" | sed '/^PASSED /d' > .site-state/records
+}
+
+site_build() {
+  case "$(setting SITE_URL)" in https://*) ;; *) die "SITE_URL in production.env must be the public address, such as https://ourhumanefuture.org. ./hf site setup sets it." ;; esac
+  dc ps --status running --services | grep -qx db || die "start the services first: ./hf start"
+  own_folder site; chmod 755 site 2>/dev/null || true; mkdir -p .site-state; rm -f .site-state/checked
+  site_image humane-future-exporter exporter
+  once -T exporter </dev/null || die "the site could not be built. Nothing was uploaded."
+  say "Checking the files against the database"
+  site_check || die "the build is not safe to publish. Nothing was uploaded."
+  printf '%s' "$DIGEST" > .site-state/checked
+  site_changes
+  say ""; say "Look at it on this computer: ./hf site view"
+  say "Then upload a preview:       ./hf site preview"
+}
+
+site_changes() {
+  local plus minus
+  touch .site-state/released-records
+  plus=$(comm -13 <(sort .site-state/released-records) <(sort .site-state/records)); minus=$(comm -23 <(sort .site-state/released-records) <(sort .site-state/records))
+  say ""; say "$(wc -l < .site-state/records | tr -d ' ') published records in this build."
+  if [ -n "$plus" ]; then say "New since the last release:"; printf '%s\n' "$plus" | sed 's/^/  + /'; fi
+  if [ -n "$minus" ]; then say "Removed since the last release:"; printf '%s\n' "$minus" | sed 's/^/  - /'; fi
+  if [ -z "$plus$minus" ]; then say "No record was added or removed. Existing records may have been edited."; fi
+}
+
+# Run right before every upload: the files must be the ones that were checked, and still be publishable.
+site_ready() {
+  site_check || die "this build is no longer safe to publish. Run ./hf site build again. Nothing was uploaded."
+  [ "$DIGEST" = "$(cat .site-state/checked 2>/dev/null)" ] || die "the files changed after they were checked. Run ./hf site build again. Nothing was uploaded."
+}
+upload() { wrangler pages deploy /site --project-name "$1" --branch "$2" --commit-dirty=true --commit-hash "$(printf '%s' "$DIGEST" | cut -c1-40)" --commit-message "Build $(printf '%s' "$DIGEST" | cut -c1-12)"; }
+
+site_preview() {
+  local p; p=$(project); site_ready
+  say "Uploading a preview. It does not touch $(setting SITE_URL)."
+  upload "$p" preview || die "the preview was not uploaded. If Cloudflare says that the project was not found, run ./hf site setup first."
+  printf '%s' "$DIGEST" > .site-state/previewed
+  say "Anyone with the preview address can open it, unless you turned on the access policy (docs/CLOUDFLARE-PAGES.md)."
+  say "When you have read it through: ./hf site release"
+}
+
+# Policy pages say "Draft for review" until exactly their present wording has been reviewed.
+policy_draft() { grep -ohE 'data-policy-draft="[a-f0-9]{12}"' site/build/about/privacy.html 2>/dev/null | head -1 | grep -oE '[a-f0-9]{12}' || true; }
+site_approve_policies() {
+  local version answer
+  [ -e site/build/about/privacy.html ] || die "run ./hf site build first, then read the policies with ./hf site view."
+  version=$(policy_draft)
+  [ -n "$version" ] || { say "These policies are already recorded as reviewed."; return; }
+  say "Policy wording $version. Record it as reviewed only when a qualified reviewer, and a lawyer where needed, has read every page."
+  say "Any later change to the wording, or to settings such as analytics, needs a new review."
+  printf 'Type REVIEWED to record this: '; read -r answer || answer=
+  [ "$answer" = REVIEWED ] || die "nothing was recorded."
+  set_value POLICIES_REVIEWED "$version"
+  say "Recorded. Now run build and preview again."
+}
+
+site_release() {
+  local p site answer; p=$(project); site=$(setting SITE_URL)
+  site_ready
+  [ -z "$(policy_draft)" ] || die "the policies are still drafts. After their review: ./hf site approve-policies"
+  [ "$DIGEST" = "$(cat .site-state/previewed 2>/dev/null)" ] || die "upload this exact build as a preview first: ./hf site preview"
+  site_changes
+  say ""; say "This replaces the public site at $site for everyone on the internet."
+  printf 'Type PUBLISH %s to approve: ' "${site#https://}"; read -r answer || answer=
+  [ "$answer" = "PUBLISH ${site#https://}" ] || die "nothing was published."
+  upload "$p" main || die "the upload did not finish. The previous version stays online."
+  cp .site-state/records .site-state/released-records
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%MZ)" "$DIGEST" >> .site-state/releases
+  say "Released. If you removed something private or withdrawn, also run: ./hf site purge"
+}
+
+site_purge() {
+  # Old versions stay reachable at their own addresses until they are deleted.
+  local p id list answer count=0; p=$(project)
+  list=$(for e in production preview; do wrangler pages deployment list --project-name "$p" --environment "$e" --json | node_json_ids; done)
+  [ -n "$list" ] || { say "There are no older versions."; return; }
+  say "This deletes $(printf '%s\n' "$list" | wc -l | tr -d ' ') older versions from Cloudflare. The newest release and preview stay."
+  printf 'Type DELETE to go on: '; read -r answer || answer=
+  [ "$answer" = DELETE ] || die "nothing was deleted."
+  for id in $list; do wrangler pages deployment delete "$id" --project-name "$p" --force >/dev/null && count=$((count + 1)); done
+  say "Deleted $count."
+}
+# Every id except the first, which is the newest.
+node_json_ids() { grep -oE '"Id": *"[^"]+"' | sed 's/.*"\([^"]*\)"$/\1/' | tail -n +2; }
+
+# Lets visitors ask for a brand. Cloudflare holds each request until this computer collects it.
+site_requests() {
+  local p key; p=$(project)
+  dc ps --status running --services | grep -qx db || die "start the services first: ./hf start"
+  site_image humane-future-pages uploader
+  key=$(setting COLLECT_KEY); [ -n "$key" ] || key=$(openssl rand -hex 32)
+  COLLECT_KEY=$key PAGES_PROJECT=$p once -T -e COLLECT_KEY -e PAGES_PROJECT --entrypoint node uploader /tool/requests.mjs </dev/null || die "brand requests were not switched on."
+  set_value COLLECT_KEY "$key"; set_value BRAND_REQUESTS true
+  dc up -d jobs
+  say "Switched on. The form appears with the next release: build, read the privacy page, approve-policies, build, preview, release."
+  say "Requests arrive in the admin area under Inbox, about every 15 minutes."
+}
+
+site_view() {
+  local url i; url="http://127.0.0.1:$(setting PREVIEW_PORT)"
+  dc --profile site up -d --no-deps site-view
+  for i in $(seq 40); do
+    if [ "$(status_of "$url/")" = 200 ]; then say ""; say "Open this in a browser on this computer:"; say "$url"; say "To stop it: ./hf site hide"; return; fi
+    sleep 1
+  done
+  dc --profile site logs --tail 20 site-view
+  die "the viewer did not start. The messages above say why."
+}
+
+site_command() {
+  case "${1:-}" in
+    setup) site_setup ;;
+    build) site_build ;;
+    check) site_check || die "the build is not safe to publish." ;;
+    view) [ -e site/build/index.html ] || die "run ./hf site build first."; site_image humane-future-pages uploader; site_view ;;
+    hide) dc --profile site rm -sf site-view ;;
+    preview) site_preview ;;
+    release) site_release ;;
+    purge) site_purge ;;
+    requests) site_requests ;;
+    approve-policies) site_approve_policies ;;
+    *) cat <<'EOF'
+Usage: ./hf site <command>
+
+  setup      Connect a Cloudflare Pages project. Uploads nothing.
+  build      Save the public site as files, then check them against the database
+  check      Check the build again
+  view       Open the build on this computer only. "hide" stops it.
+  preview    Upload the checked build to a preview address
+  approve-policies
+             Record that the policy pages have been reviewed
+  release    Put that same build on the public site, after your typed approval
+  purge      Delete older versions from Cloudflare
+  requests   Let visitors ask for a brand, and show it in the admin inbox
+EOF
+    ;;
+  esac
+}
+
+remember() { printf '%s %s\n' "$(git rev-parse HEAD)" "$(setting HF_TAG)" > "$STATE"; }
+
+update() {
+  local target="${1:-}" safety tag
+  [ -n "$target" ] || die "say which version, for example: ./hf update v0.2.0"
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || die "tracked files have local changes. Commit or undo them first."
+  git fetch --tags origin
+  git rev-parse -q --verify "$target^{commit}" >/dev/null || die "there is no version called $target."
+  say "Saving a backup first."
+  safety=$(dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts create before-update | tail -1)
+  say "Backup: $safety"
+  remember; printf '%s\n' "$safety" >> "$STATE"
+  git checkout -q --detach "$target"
+  tag=$(git describe --tags --always)
+  set_value HF_TAG "$tag"
+  build && wait_healthy
+  say "Now running $tag. To go back: ./hf rollback"
+}
+
+rollback() {
+  [ -f "$STATE" ] || die "there is no earlier version recorded here."
+  local commit tag safety answer restore_failed=
+  read -r commit tag < "$STATE" || true
+  safety=$(sed -n 2p "$STATE")
+  say "This returns to ${tag:-$commit}."
+  git checkout -q --detach "$commit"
+  set_value HF_TAG "${tag:-local}"
+  printf 'Also restore the database saved before the update (%s)?\nAnything recorded since then would be lost. Needed only if the new version changed the database. [y/N] ' "$safety"
+  read -r answer || answer=n
+  if [ "$answer" = y ] || [ "$answer" = Y ]; then
+    dc stop web admin
+    dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts restore "$safety" || {
+      restore_failed=1
+      say "The restore did not finish. Starting the earlier version anyway."
+    }
+  fi
+  docker image inspect "humane-future-web:${tag:-local}" >/dev/null 2>&1 || build
+  wait_healthy
+  [ -z "$restore_failed" ] || die "the earlier version is running, but the restore did not finish. See the message above."
+  say "Rolled back."
+}
+
+# Commands that promise to read only must not add settings.
+case "${1:-}" in ""|preflight|tailscale|setup) ;; *) if [ -f "$ENV_FILE" ]; then complete_settings; fi ;; esac
+case "${1:-help}" in
+  preflight) preflight ;;
+  setup) setup ;;
+  start) [ -n "$(setting HF_TAG)" ] || set_value HF_TAG "$(git describe --tags --always)"; docker image inspect "humane-future-web:$(setting HF_TAG)" >/dev/null 2>&1 || build; wait_healthy; say "Site:  http://127.0.0.1:$(setting WEB_PORT)"; say "Admin: http://127.0.0.1:$(setting ADMIN_PORT)/admin" ;;
+  stop) dc --profile tunnel --profile site stop ;;
+  site) site_command "${2:-}" ;;
+  tailscale) tailscale_help ;;
+  tunnel) tunnel_setup "${2:-}" ;;
+  check) release_check ;;
+  publish) publish ;;
+  unpublish) dc --profile tunnel rm -sf tunnel; say "Offline. The site is private again." ;;
+  status) dc --profile tunnel ps ;;
+  logs) shift; dc --profile tunnel logs --tail 200 "$@" ;;
+  admin) [ -n "${2:-}" ] || die "say which username, for example: ./hf admin fern"; dc exec -T jobs node_modules/.bin/tsx scripts/admin-create.ts "$2" ;;
+  import) [ -f "${2:-}" ] || die "say which file, for example: ./hf import private-data/research.json"
+    case "${3:-}" in ""|--refresh) ;; *) die "the only option is --refresh" ;; esac
+    dc exec -T jobs sh -c 'cat > /tmp/pack.json && node_modules/.bin/tsx scripts/import-research.ts /tmp/pack.json "$@"; code=$?; rm -f /tmp/pack.json; exit $code' sh ${3:+"$3"} < "$2" ;;
+  legislators) dc exec -T jobs node_modules/.bin/tsx scripts/update-legislators.ts ;;
+  backup) dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts create ;;
+  backups) dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts list ;;
+  verify) dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts verify "${2:?name a backup}" ;;
+  restore)
+    [ -n "${2:-}" ] || die "name a backup. See: ./hf backups"
+    printf 'This replaces every record with %s. Type RESTORE to go on: ' "$2"; read -r answer
+    [ "$answer" = RESTORE ] || die "nothing was changed."
+    dc stop web admin; dc exec -T jobs node_modules/.bin/tsx scripts/backup.ts restore "$2" || { dc start web admin; die "the restore did not finish. The message above says what was and was not restored."; }
+    wait_healthy ;;
+  update) update "${2:-}" ;;
+  rollback) rollback ;;
+  *) cat <<'EOF'
+Usage: ./hf <command>
+
+  preflight          Check this computer. Reads only.
+  setup              Write production.env with random passwords and free ports
+  start | stop       Start or stop the site
+  check              Prove that the public site cannot reach anything private
+  tailscale          Show how to open the admin area privately, on a free port
+  site               Build, preview and release the public site on Cloudflare Pages
+  status | logs      See what is running
+  admin <username>   Create an administrator, or reset one who is locked out
+  import <file>      Add a research pack to the review queue. With --refresh, also
+                     replace imported records that nobody has worked on yet
+  legislators        Refresh members of Congress
+  backup | backups   Make or list backups
+  verify <name>      Check a backup
+  restore <name>     Replace the database and files with a backup
+  update <version>   Back up, then move to a release
+  rollback           Return to the version before the last update
+
+Only with HOSTING=tunnel: tunnel <domain>, publish, unpublish
+EOF
+  ;;
+esac

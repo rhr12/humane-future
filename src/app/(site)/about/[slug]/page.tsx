@@ -1,0 +1,48 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import { notFound } from "next/navigation";
+import { Markdown } from "@/components/markdown";
+import { PolicyLinks } from "@/components/policy-links";
+import { ClassificationMark, Crumbs, DateText, External, PageHeader } from "@/components/ui";
+import { ABOUT, PHOTOS, policyText } from "@/content/about";
+import type { Classification } from "@/generated/prisma/enums";
+import { CLASSIFICATION } from "@/lib/labels";
+import { policiesReviewed, policyVersion, setup } from "@/lib/policy-review";
+
+type Props = { params: Promise<{ slug: string }> };
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const p = slug === "photo-credits" ? { title: "Photo credits", intro: "The photographers whose work appears on this site." } : Object.hasOwn(ABOUT, slug) ? ABOUT[slug] : undefined;
+  return p ? { title: p.title, description: p.intro } : {};
+}
+export default async function PolicyPage({ params }: Props) {
+  const { slug } = await params;
+  if (slug === "photo-credits")
+    return (
+      <>
+        <Crumbs items={[["About", "/about"]]} />
+        <PageHeader title="Photo credits"><p>Thank you to these photographers. Each image is used under the <External href="https://creativecommons.org/licenses/by/2.0/">Creative Commons Attribution 2.0</External> license and has been resized or cropped.</p></PageHeader>
+        <ul className="wrap grid gap-x-10 gap-y-9 py-10 sm:grid-cols-2 lg:grid-cols-3">
+          {PHOTOS.map((p) => <li key={p.file}><div className="relative aspect-[3/2] overflow-hidden rounded-[3px]"><Image src={`/images/${p.file}.jpg`} alt={p.what} fill sizes="(min-width: 64rem) 24rem, 50vw" className="object-cover" /></div><p className="mt-3"><External href={p.url}>{p.title}</External> by {p.author}</p><p className="hint">{p.what}</p></li>)}
+        </ul>
+      </>
+    );
+  const page = Object.hasOwn(ABOUT, slug) ? ABOUT[slug] : undefined;
+  if (!page) notFound();
+  const [before, after] = policyText(slug, setup()).split("{{CLASSIFICATIONS}}");
+  return (
+    <>
+      <Crumbs items={[["About", "/about"]]} />
+      <PageHeader title={page.title}><p>{page.intro}</p></PageHeader>
+      <div className="wrap grid gap-x-16 gap-y-12 py-12 lg:grid-cols-[minmax(0,44rem)_1fr]">
+        <div>
+          {!policiesReviewed() && <p data-policy-draft={policyVersion(setup())} className="mb-9 border-l-[3px] border-sage pl-5"><strong>Draft for review.</strong> This page describes how the site works today. It has not yet had a legal review, and the wording may change.</p>}
+          <Markdown>{before!}</Markdown>
+          {after && <><dl className="rule-list my-9">{(Object.keys(CLASSIFICATION) as Classification[]).map((k) => <div key={k} className="py-5"><dt><ClassificationMark value={k} className="text-[1.125rem]" /></dt><dd className="mt-1.5">{CLASSIFICATION[k].standard}</dd></div>)}</dl><Markdown>{after}</Markdown></>}
+          <p className="hint mt-12 border-t border-line pt-4">Last updated <DateText date={new Date(page.reviewed)} /></p>
+        </div>
+        <nav aria-label="Standards and policies" className="lg:justify-self-end"><PolicyLinks current={slug} /></nav>
+      </div>
+    </>
+  );
+}

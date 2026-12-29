@@ -1,0 +1,244 @@
+# Production. Use through ./hf, which supplies production.env.
+# Every published port is bound to 127.0.0.1. The database publishes none.
+name: humane-future
+
+x-hardening: &hardening
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-owner-db: &owner-db
+  DATABASE_URL: postgresql://humane:${POSTGRES_PASSWORD:?Run ./hf setup first}@db:5432/humane
+  APP_SECRET: ${APP_SECRET:?Run ./hf setup first}
+
+x-app-env: &app-env
+  APP_ENV: production
+  PUBLIC_DATABASE_URL: postgresql://hf_public:${PUBLIC_DB_PASSWORD:?Run ./hf setup first}@db:5432/humane
+  INTAKE_DATABASE_URL: postgresql://hf_intake:${INTAKE_DB_PASSWORD:?Run ./hf setup first}@db:5432/humane
+  FORM_SECRET: ${FORM_SECRET:?Run ./hf start, which adds it}
+  ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
+  TRUST_PROXY: ${TRUST_PROXY:-false}
+  POLICIES_REVIEWED: ${POLICIES_REVIEWED:-}
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: humane
+      POSTGRES_DB: humane
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./hf setup first}
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    networks: [public-data, private-data]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 128m
+    mem_limit: 1g
+    stop_grace_period: 1m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U humane -d humane"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  migrate:
+    <<: *hardening
+    image: humane-future-tools:${HF_TAG:-local}
+    build: { context: ., target: tools }
+    restart: "no"
+    command: ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node_modules/.bin/tsx scripts/db-roles.ts && node_modules/.bin/tsx scripts/seed-reference.ts"]
+    environment: { <<: [*app-env, *owner-db] }
+    networks: [private-data]
+    tmpfs: ["/tmp"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    <<: *hardening
+    image: humane-future-web:${HF_TAG:-local}
+    build: { context: ., target: web }
+    environment:
+      <<: *app-env
+      SITE_MODE: public
+      SITE_URL: ${SITE_URL:-http://127.0.0.1:3480}
+      CF_WEB_ANALYTICS_TOKEN: ${CF_WEB_ANALYTICS_TOKEN:-}
+    volumes: ["public-files:/data/public:ro"]
+    tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
+    networks: [public-data, public-front]
+    mem_limit: 768m
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck: &health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+  # Passes connections from this computer to the public site, and nothing else. It exists so
+  # that the web container needs no route out: on Docker Desktop, any container with one can
+  # reach every service on the host.
+  gate:
+    <<: *hardening
+    image: humane-future-web:${HF_TAG:-local}
+    command: ["node", "-e", "require('net').createServer(a=>{const b=require('net').connect(3000,'web');a.pipe(b).pipe(a);a.on('error',()=>b.destroy());b.on('error',()=>a.destroy())}).listen(3000)"]
+    ports: ["127.0.0.1:${WEB_PORT:-3480}:3000"]
+    networks: [public-front, public-edge]
+    mem_limit: 128m
+    depends_on:
+      web: { condition: service_healthy }
+    healthcheck: *health
+
+  admin:
+    <<: *hardening
+    image: humane-future-admin:${HF_TAG:-local}
+    build: { context: ., target: admin }
+    environment:
+      <<: [*app-env, *owner-db]
+      SITE_MODE: admin
+      SITE_URL: ${SITE_URL:-http://127.0.0.1:3480}
+      COOKIE_SECURE: ${ADMIN_COOKIE_SECURE:-true}
+      REQUIRE_SECOND_REVIEWER: ${REQUIRE_SECOND_REVIEWER:-false}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+    ports: ["127.0.0.1:${ADMIN_PORT:-3481}:3000"]
+    volumes: ["public-files:/data/public", "private-files:/data/private", "${BACKUP_PATH:-./backups}:/backups"]
+    tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
+    networks: [private-data, private-edge]
+    mem_limit: 1g
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck: *health
+
+  jobs:
+    <<: *hardening
+    image: humane-future-tools:${HF_TAG:-local}
+    environment:
+      <<: [*app-env, *owner-db]
+      BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-9}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+      # Fetches brand requests that visitors left at the web host. Empty until "./hf site requests".
+      SITE_URL: ${SITE_URL:-}
+      COLLECT_KEY: ${COLLECT_KEY:-}
+    volumes: ["public-files:/data/public", "private-files:/data/private", "${BACKUP_PATH:-./backups}:/backups"]
+    tmpfs: ["/tmp"]
+    networks: [private-data, private-edge]
+    mem_limit: 768m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      # The worker touches this file after each successful round. Unhealthy means backups are failing.
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/jobs-ok -mmin -60 2>/dev/null)\""]
+      interval: 5m
+      timeout: 10s
+      start_period: 2m
+      start_interval: 3s
+
+  # ── Static site for Cloudflare Pages. These run once, on command from "./hf site". ──
+
+  # Saves the public site as files. Its only credential is the read-only public login.
+  exporter:
+    <<: *hardening
+    profiles: [site]
+    restart: "no"
+    image: humane-future-exporter:${HF_TAG:-local}
+    build: { context: ., target: exporter }
+    environment:
+      APP_ENV: production
+      PUBLIC_DATABASE_URL: postgresql://hf_public:${PUBLIC_DB_PASSWORD:?Run ./hf setup first}@db:5432/humane
+      SITE_URL: ${SITE_URL:-}
+      ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
+      CF_WEB_ANALYTICS_TOKEN: ${CF_WEB_ANALYTICS_TOKEN:-}
+      BRAND_REQUESTS: ${BRAND_REQUESTS:-}
+      POLICIES_REVIEWED: ${POLICIES_REVIEWED:-}
+    volumes: ["public-files:/data/public:ro", "./site:/site"]
+    tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
+    networks: [public-data]
+    mem_limit: 1g
+
+  # Compares the files with the whole database, looking for anything private.
+  site-check:
+    <<: *hardening
+    profiles: [site]
+    restart: "no"
+    image: humane-future-tools:${HF_TAG:-local}
+    command: ["node_modules/.bin/tsx", "scripts/check-public-build.ts", "/site/build"]
+    environment:
+      <<: [*app-env, *owner-db]
+    volumes: ["./site:/site:ro"]
+    tmpfs: ["/tmp"]
+    networks: [private-data]
+    mem_limit: 1g
+
+  # Uploads the checked files. It cannot see the database, the settings or any other folder.
+  uploader:
+    <<: *hardening
+    profiles: [site]
+    restart: "no"
+    image: humane-future-pages:${HF_TAG:-local}
+    build: { context: deploy/pages }
+    environment:
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+    volumes: ["./site/build:/site:ro"]
+    tmpfs: ["/tmp:exec"]
+    networks: [upload]
+    mem_limit: 1g
+
+  # Shows the finished files on this computer, exactly as Cloudflare would serve them.
+  site-view:
+    <<: *hardening
+    profiles: [site]
+    restart: "no"
+    image: humane-future-pages:${HF_TAG:-local}
+    command: ["pages", "dev", "/site", "--ip", "0.0.0.0", "--port", "8788"]
+    ports: ["127.0.0.1:${PREVIEW_PORT:-3482}:8788"]
+    volumes: ["./site/build:/site:ro"]
+    tmpfs: ["/tmp:exec"]
+    networks: [upload]
+    mem_limit: 1g
+
+  # The other way to go public, unused with Cloudflare Pages. It never starts with the rest: only "./hf publish" opens it.
+  tunnel:
+    <<: *hardening
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.12.2
+    command: ["tunnel", "--config", "/etc/cloudflared/config.yml", "run", "${TUNNEL_ID:-not-set}"]
+    volumes: ["./tunnel/config.yml:/etc/cloudflared/config.yml:ro", "./tunnel/credentials.json:/etc/cloudflared/credentials.json:ro"]
+    networks: [public-front, public-edge]
+    mem_limit: 256m
+    depends_on:
+      web: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 2s
+
+# The public and private sides share no network, and only the database sits on both data
+# networks. "internal" networks have no route out, so the web container can reach the
+# database and nothing else: not the admin area, the host or the internet.
+networks:
+  public-data: { internal: true }
+  private-data: { internal: true }
+  public-front: { internal: true }
+  public-edge: {}
+  private-edge: {}
+  upload: {}
+
+volumes:
+  db-data: {}
+  public-files: {}
+  private-files: {}

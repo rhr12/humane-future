@@ -1,0 +1,30 @@
+.git
+.github
+.githooks
+.next
+node_modules
+src/generated
+# Never let secrets or private data into an image
+.env*
+*.env
+private-data
+data
+backups
+tunnel
+site
+out
+.site-state
+deploy
+.wrangler
+docs
+tests
+coverage
+playwright-report
+test-results
+*.log
+*.dump
+compose*.yaml
+# Development tools that import from tests/
+playwright*.config.ts
+vitest.config.ts
+eslint.config.mjs

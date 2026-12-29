@@ -1,0 +1,6 @@
+{
+  "name": "humane-future-pages",
+  "private": true,
+  "description": "Cloudflare's upload tool, kept apart from the site's own dependencies",
+  "dependencies": { "wrangler": "4.177.0" }
+}

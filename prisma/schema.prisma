@@ -1,0 +1,1062 @@
+// Humane Future data model.
+//
+// Two PostgreSQL schemas keep publishable and private information apart:
+//   content  - records that may be shown publicly once PUBLISHED
+//   internal - staff accounts, raw correspondence, notes, subscribers, logs
+//
+// The public website connects as `hf_public`, a role that has no privileges on
+// `internal` and is limited by row-level security to published, non-demo rows.
+// See docs/DATABASE.md and prisma/migrations/*_security.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["content", "internal"]
+}
+
+// ───────────────────────────── content: enums ─────────────────────────────
+
+enum PublicationStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  ARCHIVED
+
+  @@schema("content")
+}
+
+enum Classification {
+  VERIFIED_CRUELTY_FREE
+  CLAIMS_CRUELTY_FREE
+  UNVERIFIED
+  REGULATORY_EXCEPTIONS
+  CONFLICTING_EVIDENCE
+  CONFIRMED_TESTING
+  UNDER_INVESTIGATION
+
+  @@schema("content")
+}
+
+enum ProductCategory {
+  SKINCARE
+  COSMETICS
+  HAIRCARE
+  PERSONAL_HYGIENE
+  HOUSEHOLD_CLEANING
+  FASHION
+  OTHER
+
+  @@schema("content")
+}
+
+enum VeganStatus {
+  FULLY_VEGAN
+  SOME_VEGAN
+  NOT_VEGAN
+  UNKNOWN
+
+  @@schema("content")
+}
+
+enum TestingDimension {
+  FINISHED_PRODUCT
+  INGREDIENT
+  SUPPLIER
+  THIRD_PARTY
+
+  @@schema("content")
+}
+
+enum FindingStatus {
+  COMPANY_PROHIBITS
+  VERIFIED_NOT_TESTED
+  ALLOWED_WHERE_REQUIRED
+  TESTING_DOCUMENTED
+  UNDOCUMENTED
+
+  @@schema("content")
+}
+
+enum CertificationStatus {
+  CERTIFIED
+  IN_PROGRESS
+  LAPSED
+  NOT_LISTED
+
+  @@schema("content")
+}
+
+enum EvidenceCategory {
+  PEER_REVIEWED_STUDY
+  GOVERNMENT_PUBLICATION
+  CORPORATE_POLICY
+  CERTIFICATION_REQUIREMENT
+  REGULATORY_DOCUMENT
+  WELFARE_REPORT
+  TESTING_ALTERNATIVE
+  LEGISLATIVE_DOCUMENT
+  INVESTIGATION_FINDING
+
+  @@schema("content")
+}
+
+enum EvidenceNature {
+  SCIENTIFIC
+  OFFICIAL_RECORD
+  CORPORATE_CLAIM
+  ADVOCACY_POSITION
+  EDITORIAL_OPINION
+
+  @@schema("content")
+}
+
+enum InvestigationStage {
+  PLANNED
+  INQUIRY_SENT
+  AWAITING_RESPONSE
+  IN_DIALOGUE
+  UNDER_REVIEW
+  CLOSED
+
+  @@schema("content")
+}
+
+enum ResponseStatus {
+  NOT_YET_CONTACTED
+  NO_RESPONSE_RECEIVED
+  AUTOMATIC_ONLY
+  PARTIAL_RESPONSE
+  SUBSTANTIVE_RESPONSE
+
+  @@schema("content")
+}
+
+enum QuestionStatus {
+  ANSWERED
+  PARTIALLY_ANSWERED
+  UNANSWERED
+
+  @@schema("content")
+}
+
+enum MessageDirection {
+  OUTBOUND
+  INBOUND
+
+  @@schema("content")
+}
+
+enum MessageKind {
+  INQUIRY
+  FOLLOW_UP
+  AUTOMATIC_REPLY
+  SUBSTANTIVE_REPLY
+  OTHER
+
+  @@schema("content")
+}
+
+enum ContactCategory {
+  CORPORATE_CUSTOMER_SERVICE
+  CORPORATE_SUSTAINABILITY
+  ANIMAL_WELFARE_ORGANIZATION
+  CERTIFICATION_ORGANIZATION
+  GOVERNMENT_AGENCY
+  ELECTED_REPRESENTATIVES
+  EDUCATIONAL_INSTITUTION
+  LEGISLATIVE_ADVOCACY
+
+  @@schema("content")
+}
+
+enum TemplateKind {
+  EMAIL
+  PHONE_SCRIPT
+  LETTER
+  TEACHER_EMAIL
+  PARENT_MESSAGE
+  SCHOOL_PETITION
+
+  @@schema("content")
+}
+
+enum CampaignStatus {
+  UPCOMING
+  ACTIVE
+  WON
+  CLOSED
+
+  @@schema("content")
+}
+
+enum CampaignType {
+  ADVOCACY
+  LEGISLATIVE
+  CORPORATE
+
+  @@schema("content")
+}
+
+enum ResourceSection {
+  VIRTUAL_DISSECTION
+  ANATOMY_TOOL
+  SYNTHETIC_MODEL
+  DISSECTION_ALTERNATIVE
+  SCHOOL_ADVOCACY
+  VOLUNTEER
+  YOUTH
+  CAMPAIGN_MATERIAL
+  SOCIAL_MEDIA
+
+  @@schema("content")
+}
+
+enum StatePolicyType {
+  STATUTE
+  REGULATION
+  RESOLUTION
+  DEPARTMENT_POLICY
+  NONE_FOUND
+
+  @@schema("content")
+}
+
+enum ArticleType {
+  INVESTIGATION
+  CORPORATE_POLICY
+  ANIMAL_WELFARE
+  LEGISLATION
+  SCIENCE
+  CAMPAIGN_UPDATE
+  OPINION
+
+  @@schema("content")
+}
+
+enum CorrectionKind {
+  CORRECTION
+  CLARIFICATION
+  RETRACTION
+  UPDATE
+
+  @@schema("content")
+}
+
+// ───────────────────────────── content: models ────────────────────────────
+
+model Company {
+  id             String               @id @default(cuid())
+  slug           String               @unique
+  name           String
+  country        String?
+  websiteUrl     String?
+  description    String?
+  status         PublicationStatus    @default(DRAFT)
+  isDemo         Boolean              @default(false)
+  publishedAt    DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  brands         Brand[]
+  investigations Investigation[]
+  statements     CorporateStatement[]
+  policyChanges  PolicyChange[]
+
+  @@index([status, isDemo])
+  @@schema("content")
+}
+
+model Brand {
+  id                          String               @id @default(cuid())
+  slug                        String               @unique
+  name                        String
+  logoFileId                  String?
+  logoFile                    PublicFile?          @relation(fields: [logoFileId], references: [id], onDelete: SetNull)
+  companyId                   String?
+  company                     Company?             @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  categories                  ProductCategory[]
+  countryOfOrigin             String?
+  websiteUrl                  String?
+  overview                    String?
+  classification              Classification       @default(UNVERIFIED)
+  classificationJustification String?
+  animalTestingPolicy         String?
+  regulatoryExceptions        String?
+  marketPolicies              String?
+  veganStatus                 VeganStatus          @default(UNKNOWN)
+  veganNotes                  String?
+  lastVerifiedAt              DateTime?            @db.Date
+  reviewDueAt                 DateTime?            @db.Date
+  featured                    Boolean              @default(false)
+  status                      PublicationStatus    @default(DRAFT)
+  isDemo                      Boolean              @default(false)
+  publishedAt                 DateTime?
+  createdAt                   DateTime             @default(now())
+  updatedAt                   DateTime             @updatedAt
+  findings                    PolicyFinding[]
+  certifications              BrandCertification[]
+  statements                  CorporateStatement[]
+  policyChanges               PolicyChange[]
+  alternatives                BrandAlternative[]   @relation("source")
+  alternativeTo               BrandAlternative[]   @relation("alternative")
+  products                    Product[]
+  evidence                    Evidence[]           @relation("BrandEvidence")
+  investigations              Investigation[]      @relation("BrandInvestigations")
+  corrections                 Correction[]
+
+  @@index([status, isDemo, classification])
+  @@schema("content")
+}
+
+model PolicyFinding {
+  id         String           @id @default(cuid())
+  brandId    String
+  brand      Brand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  dimension  TestingDimension
+  finding    FindingStatus    @default(UNDOCUMENTED)
+  summary    String
+  evidenceId String?
+  evidence   Evidence?        @relation(fields: [evidenceId], references: [id], onDelete: SetNull)
+
+  @@unique([brandId, dimension])
+  @@schema("content")
+}
+
+model Certification {
+  id               String               @id @default(cuid())
+  slug             String               @unique
+  name             String
+  organization     String
+  websiteUrl       String?
+  criteria         String
+  auditRequirement String?
+  verifiedAt       DateTime?            @db.Date
+  status           PublicationStatus    @default(DRAFT)
+  isDemo           Boolean              @default(false)
+  publishedAt      DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  brands           BrandCertification[]
+
+  @@schema("content")
+}
+
+model BrandCertification {
+  id              String              @id @default(cuid())
+  brandId         String
+  brand           Brand               @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  certificationId String
+  certification   Certification       @relation(fields: [certificationId], references: [id], onDelete: Cascade)
+  state           CertificationStatus
+  listingUrl      String?
+  verifiedAt      DateTime?           @db.Date
+  notes           String?
+
+  @@unique([brandId, certificationId])
+  @@schema("content")
+}
+
+model CorporateStatement {
+  id         String    @id @default(cuid())
+  brandId    String?
+  brand      Brand?    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  companyId  String?
+  company    Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  text       String
+  isVerbatim Boolean   @default(false)
+  sourceUrl  String
+  statedAt   DateTime? @db.Date
+  accessedAt DateTime? @db.Date
+
+  @@schema("content")
+}
+
+model PolicyChange {
+  id          String   @id @default(cuid())
+  brandId     String?
+  brand       Brand?   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  companyId   String?
+  company     Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  occurredAt  DateTime @db.Date
+  title       String
+  description String
+  sourceUrl   String?
+
+  @@schema("content")
+}
+
+model BrandAlternative {
+  id            String @id @default(cuid())
+  brandId       String
+  brand         Brand  @relation("source", fields: [brandId], references: [id], onDelete: Cascade)
+  alternativeId String
+  alternative   Brand  @relation("alternative", fields: [alternativeId], references: [id], onDelete: Cascade)
+  rationale     String
+
+  @@unique([brandId, alternativeId])
+  @@schema("content")
+}
+
+model Product {
+  id              String            @id @default(cuid())
+  slug            String            @unique
+  name            String
+  brandId         String
+  brand           Brand             @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  category        ProductCategory
+  productType     String
+  description     String?
+  ingredients     String?
+  veganStatus     VeganStatus       @default(UNKNOWN)
+  size            String?
+  priceCents      Int?
+  currency        String            @default("USD")
+  priceCheckedAt  DateTime?         @db.Date
+  policyCheckedAt DateTime?         @db.Date
+  productUrl      String?
+  qualification   String?
+  status          PublicationStatus @default(DRAFT)
+  isDemo          Boolean           @default(false)
+  publishedAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([status, isDemo, category])
+  @@schema("content")
+}
+
+model Evidence {
+  id             String            @id @default(cuid())
+  slug           String            @unique
+  title          String
+  author         String
+  publishedOn    DateTime?         @db.Date
+  summary        String
+  sourceUrl      String?
+  category       EvidenceCategory
+  nature         EvidenceNature
+  verifiedAt     DateTime?         @db.Date
+  reviewDueAt    DateTime?         @db.Date
+  fileId         String?
+  file           PublicFile?       @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  status         PublicationStatus @default(DRAFT)
+  isDemo         Boolean           @default(false)
+  publishedAt    DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  brands         Brand[]           @relation("BrandEvidence")
+  investigations Investigation[]   @relation("InvestigationEvidence")
+  articles       Article[]         @relation("ArticleEvidence")
+  findings       PolicyFinding[]
+
+  @@index([status, isDemo, category])
+  @@schema("content")
+}
+
+/// Sanitised, publicly downloadable copies only. Originals live in internal.StoredFile.
+model PublicFile {
+  id          String     @id @default(cuid())
+  storageName String     @unique
+  filename    String
+  mimeType    String
+  sizeBytes   Int
+  sha256      String
+  description String
+  createdAt   DateTime   @default(now())
+  evidence    Evidence[]
+  brandLogos  Brand[]
+
+  @@schema("content")
+}
+
+model Investigation {
+  id                 String                 @id @default(cuid())
+  slug               String                 @unique
+  title              String
+  summary            String
+  background         String?
+  findings           String?
+  companyId          String?
+  company            Company?               @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  stage              InvestigationStage     @default(PLANNED)
+  openedAt           DateTime?              @db.Date
+  closedAt           DateTime?              @db.Date
+  followUpPlan       String?
+  featured           Boolean                @default(false)
+  // Derived from internal.Correspondence by recalculateMetrics(); never edited by hand.
+  responseStatus     ResponseStatus         @default(NOT_YET_CONTACTED)
+  firstContactAt     DateTime?
+  lastContactAt      DateTime?
+  inquiryCount       Int                    @default(0)
+  automaticReplies   Int                    @default(0)
+  substantiveReplies Int                    @default(0)
+  responseDays       Int?
+  nextFollowUpAt     DateTime?              @db.Date
+  status             PublicationStatus      @default(DRAFT)
+  isDemo             Boolean                @default(false)
+  publishedAt        DateTime?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  brands             Brand[]                @relation("BrandInvestigations")
+  evidence           Evidence[]             @relation("InvestigationEvidence")
+  questions          InvestigationQuestion[]
+  events             InvestigationEvent[]
+  scores             TransparencyScore[]
+  publicMessages     PublicCorrespondence[]
+  articles           Article[]
+  corrections        Correction[]
+  correspondence     Correspondence[]
+  followUps          FollowUp[]
+
+  @@index([status, isDemo, stage])
+  @@schema("content")
+}
+
+model InvestigationQuestion {
+  id              String         @id @default(cuid())
+  investigationId String
+  investigation   Investigation  @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  position        Int            @default(0)
+  question        String
+  state           QuestionStatus @default(UNANSWERED)
+  answer          String?
+
+  @@schema("content")
+}
+
+model InvestigationEvent {
+  id              String        @id @default(cuid())
+  investigationId String
+  investigation   Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  occurredAt      DateTime      @db.Date
+  title           String
+  description     String?
+
+  @@schema("content")
+}
+
+model TransparencyCriterion {
+  id          String              @id @default(cuid())
+  key         String              @unique
+  position    Int                 @default(0)
+  label       String
+  description String
+  maxPoints   Int                 @default(2)
+  scores      TransparencyScore[]
+
+  @@schema("content")
+}
+
+model TransparencyScore {
+  id              String                @id @default(cuid())
+  investigationId String
+  investigation   Investigation         @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  criterionId     String
+  criterion       TransparencyCriterion @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+  points          Int
+  rationale       String
+
+  @@unique([investigationId, criterionId])
+  @@schema("content")
+}
+
+/// The redacted, approved copy of a message. The original is internal.Correspondence.
+model PublicCorrespondence {
+  id              String           @id @default(cuid())
+  investigationId String
+  investigation   Investigation    @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  direction       MessageDirection
+  kind            MessageKind
+  occurredAt      DateTime         @db.Date
+  subject         String
+  body            String
+
+  @@schema("content")
+}
+
+model Contact {
+  id           String            @id @default(cuid())
+  slug         String            @unique
+  organization String
+  department   String?
+  category     ContactCategory
+  purpose      String
+  phone        String?
+  phoneNote    String?
+  email        String?
+  formUrl      String?
+  websiteUrl   String?
+  hours        String?
+  jurisdiction String?
+  sourceUrl    String?
+  verifiedAt   DateTime?         @db.Date
+  /// Set by the importer when software compared the record with its source. Any edit clears it.
+  aiCheckedOn  DateTime?         @db.Date
+  status       PublicationStatus @default(DRAFT)
+  isDemo       Boolean           @default(false)
+  publishedAt  DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([status, isDemo, category])
+  @@schema("content")
+}
+
+model MessageTemplate {
+  id          String            @id @default(cuid())
+  slug        String            @unique
+  title       String
+  kind        TemplateKind
+  audience    String
+  description String
+  subject     String?
+  /// Placeholders are written as {{Label}} and become form fields.
+  body        String
+  position    Int               @default(0)
+  status      PublicationStatus @default(DRAFT)
+  isDemo      Boolean           @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@schema("content")
+}
+
+model Petition {
+  id                 String            @id @default(cuid())
+  slug               String            @unique
+  title              String
+  organizer          String
+  description        String
+  petitionUrl        String
+  signatureCount     Int?
+  signatureCheckedAt DateTime?         @db.Date
+  signatureGoal      Int?
+  deadline           DateTime?         @db.Date
+  eligibility        String
+  campaignStatus     CampaignStatus    @default(ACTIVE)
+  featured           Boolean           @default(false)
+  verifiedAt         DateTime?         @db.Date
+  /// Set by the importer when software compared the record with its source. Any edit clears it.
+  aiCheckedOn        DateTime?         @db.Date
+  status             PublicationStatus @default(DRAFT)
+  isDemo             Boolean           @default(false)
+  publishedAt        DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([status, isDemo, campaignStatus])
+  @@schema("content")
+}
+
+model Campaign {
+  id             String            @id @default(cuid())
+  slug           String            @unique
+  title          String
+  type           CampaignType
+  organizer      String
+  summary        String
+  body           String?
+  goal           String?
+  jurisdiction   String?
+  actionLabel    String?
+  actionUrl      String?
+  campaignStatus CampaignStatus    @default(ACTIVE)
+  startedAt      DateTime?         @db.Date
+  verifiedAt     DateTime?         @db.Date
+  sourceUrl      String?
+  status         PublicationStatus @default(DRAFT)
+  isDemo         Boolean           @default(false)
+  publishedAt    DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@schema("content")
+}
+
+model Resource {
+  id          String            @id @default(cuid())
+  slug        String            @unique
+  title       String
+  section     ResourceSection
+  provider    String
+  description String
+  cost        String?
+  audience    String?
+  url         String
+  isDownload  Boolean           @default(false)
+  position    Int               @default(0)
+  verifiedAt  DateTime?         @db.Date
+  /// Set by the importer when software compared the record with its source. Any edit clears it.
+  aiCheckedOn DateTime?         @db.Date
+  status      PublicationStatus @default(DRAFT)
+  isDemo      Boolean           @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@schema("content")
+}
+
+model StatePolicy {
+  id                  String            @id @default(cuid())
+  code                String            @unique
+  jurisdiction        String
+  policyType          StatePolicyType
+  citation            String?
+  summary             String
+  gradesCovered       String?
+  parentalNote        String?
+  alternativeRequired String?
+  sourceUrl           String?
+  verifiedAt          DateTime?         @db.Date
+  /// Set by the importer when software compared the record with its source. Any edit clears it.
+  aiCheckedOn         DateTime?         @db.Date
+  reviewDueAt         DateTime?         @db.Date
+  status              PublicationStatus @default(DRAFT)
+  isDemo              Boolean           @default(false)
+  publishedAt         DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@schema("content")
+}
+
+model Article {
+  id              String            @id @default(cuid())
+  slug            String            @unique
+  title           String
+  type            ArticleType
+  summary         String
+  body            String
+  byline          String            @default("Humane Future research desk")
+  imagePath       String?
+  imageAlt        String?
+  featured        Boolean           @default(false)
+  retracted       Boolean           @default(false)
+  investigationId String?
+  investigation   Investigation?    @relation(fields: [investigationId], references: [id], onDelete: SetNull)
+  status          PublicationStatus @default(DRAFT)
+  isDemo          Boolean           @default(false)
+  publishedAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  evidence        Evidence[]        @relation("ArticleEvidence")
+  corrections     Correction[]
+
+  @@index([status, isDemo, publishedAt])
+  @@schema("content")
+}
+
+model Correction {
+  id              String            @id @default(cuid())
+  kind            CorrectionKind
+  issuedAt        DateTime          @db.Date
+  title           String
+  description     String
+  articleId       String?
+  article         Article?          @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  brandId         String?
+  brand           Brand?            @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  investigationId String?
+  investigation   Investigation?    @relation(fields: [investigationId], references: [id], onDelete: SetNull)
+  status          PublicationStatus @default(DRAFT)
+  isDemo          Boolean           @default(false)
+  publishedAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@schema("content")
+}
+
+
+/// Public-office contact details for members of Congress, loaded by scripts/update-legislators.ts.
+model Legislator {
+  id             String    @id
+  name           String
+  party          String
+  chamber        String // "senate" | "house"
+  state          String
+  district       Int?
+  phone          String?
+  contactFormUrl String?
+  websiteUrl     String?
+  office         String?
+  termEndsAt     DateTime  @db.Date
+
+  @@index([state, chamber])
+  @@schema("content")
+}
+
+model CountyDistrict {
+  countyFips String
+  district   Int
+  state      String
+  countyName String
+
+  @@id([countyFips, district])
+  @@index([state])
+  @@schema("content")
+}
+
+model DataSource {
+  key         String   @id
+  label       String
+  sourceUrl   String
+  detail      String?
+  retrievedAt DateTime
+
+  @@schema("content")
+}
+
+// ──────────────────────────── internal: enums ─────────────────────────────
+
+enum Role {
+  ADMIN
+  EDITOR
+  RESEARCHER
+  VIEWER
+
+  @@schema("internal")
+}
+
+enum RedactionState {
+  PRIVATE
+  REDACTION_DRAFTED
+  APPROVED
+
+  @@schema("internal")
+}
+
+enum Channel {
+  EMAIL
+  WEB_FORM
+  PHONE
+  POST
+
+  @@schema("internal")
+}
+
+enum SubscriberState {
+  PENDING
+  CONFIRMED
+
+  @@schema("internal")
+}
+
+enum OutboxState {
+  AWAITING_APPROVAL
+  APPROVED
+  SENT
+  FAILED
+  REJECTED
+
+  @@schema("internal")
+}
+
+enum ReviewAction {
+  SUBMITTED
+  APPROVED
+  RETURNED
+  UNPUBLISHED
+  ARCHIVED
+
+  @@schema("internal")
+}
+
+// ──────────────────────────── internal: models ────────────────────────────
+
+model User {
+  id             String           @id @default(cuid())
+  username       String           @unique
+  displayName    String
+  passwordHash   String
+  role           Role             @default(VIEWER)
+  active         Boolean          @default(true)
+  totpSecret     String?
+  totpEnabled    Boolean          @default(false)
+  totpLastStep   Int              @default(0)
+  failedLogins   Int              @default(0)
+  lockedUntil    DateTime?
+  lastLoginAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  sessions       Session[]
+  notes          InternalNote[]
+  followUps      FollowUp[]
+  reviews        ReviewDecision[]
+
+  @@schema("internal")
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+  userAgent  String?
+
+  @@index([userId])
+  @@schema("internal")
+}
+
+/// Append-only: a database trigger rejects UPDATE and DELETE.
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  at         DateTime @default(now())
+  actorId    String?
+  actorName  String
+  action     String
+  entityType String?
+  entityId   String?
+  summary    String?
+
+  @@index([at])
+  @@index([entityType, entityId])
+  @@schema("internal")
+}
+
+model ReviewDecision {
+  id         String       @id @default(cuid())
+  entityType String
+  entityId   String
+  action     ReviewAction
+  comment    String?
+  userId     String?
+  user       User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt  DateTime     @default(now())
+
+  @@index([entityType, entityId])
+  @@schema("internal")
+}
+
+model RateLimit {
+  key       String   @id
+  count     Int      @default(0)
+  expiresAt DateTime
+
+  @@schema("internal")
+}
+
+model Correspondence {
+  id                  String           @id @default(cuid())
+  investigationId     String
+  investigation       Investigation    @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  direction           MessageDirection
+  kind                MessageKind
+  channel             Channel          @default(EMAIL)
+  occurredAt          DateTime
+  counterpart         String?
+  subject             String
+  body                String
+  redactionState      RedactionState   @default(PRIVATE)
+  redactedSubject     String?
+  redactedBody        String?
+  publicMessageId     String?          @unique
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@index([investigationId, occurredAt])
+  @@schema("internal")
+}
+
+model FollowUp {
+  id              String         @id @default(cuid())
+  investigationId String?
+  investigation   Investigation? @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  title           String
+  dueAt           DateTime       @db.Date
+  completedAt     DateTime?
+  assigneeId      String?
+  assignee        User?          @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdAt       DateTime       @default(now())
+
+  @@index([dueAt])
+  @@schema("internal")
+}
+
+model InternalNote {
+  id         String   @id @default(cuid())
+  entityType String
+  entityId   String
+  body       String
+  authorId   String?
+  author     User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@schema("internal")
+}
+
+model StoredFile {
+  id             String         @id @default(cuid())
+  storageName    String         @unique
+  originalName   String
+  mimeType       String
+  sizeBytes      Int
+  sha256         String
+  description    String?
+  pageCount      Int            @default(1)
+  /// [{page, x, y, w, h}] with coordinates as fractions of the page.
+  redactions     Json           @default("[]")
+  redactionState RedactionState @default(PRIVATE)
+  publicFileId   String?        @unique
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@schema("internal")
+}
+
+model Subscriber {
+  id             String          @id @default(cuid())
+  emailHash      String          @unique
+  emailEncrypted String
+  state          SubscriberState @default(PENDING)
+  tokenHash      String          @unique
+  createdAt      DateTime        @default(now())
+  confirmedAt    DateTime?
+
+  @@schema("internal")
+}
+
+model InboundMessage {
+  id               String    @id @default(cuid())
+  topic            String
+  contentEncrypted String
+  handledAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@schema("internal")
+}
+
+/// Nothing leaves this table without a named person approving it.
+model OutboundMessage {
+  id                 String      @id @default(cuid())
+  recipientEncrypted String
+  purpose            String
+  subject            String
+  bodyEncrypted      String
+  state              OutboxState @default(AWAITING_APPROVAL)
+  approvedBy         String?
+  error              String?
+  createdAt          DateTime    @default(now())
+  sentAt             DateTime?
+
+  @@schema("internal")
+}
+
+/// Aggregate counts only: no visitor identifiers of any kind.
+model PageView {
+  day   DateTime @db.Date
+  path  String
+  views Int      @default(0)
+
+  @@id([day, path])
+  @@schema("internal")
+}
