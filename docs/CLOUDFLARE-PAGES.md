@@ -30,7 +30,7 @@ The project uses **Direct Upload**: your computer builds the site and sends the 
 | Build output directory | `site/build`, uploaded by the script |
 | Root directory | Leave empty |
 | Environment variables and secrets | None |
-| Functions, bindings | None |
+| Functions, bindings | None, unless you switch on brand requests (below) |
 
 Cloudflare does not let a Direct Upload project switch to Git later. You would create a new project.
 
@@ -96,7 +96,7 @@ The script loads on ordinary reading pages at the real domain. It does not load 
 
 ## 5. Email
 
-The site shows the project mailboxes listed in `src/content/contacts.ts`. The static site cannot receive form messages, so visitors write from their own email app.
+The site shows the project mailboxes listed in `src/content/contacts.ts`. Apart from brand requests, the static site cannot receive form messages, so visitors write from their own email app.
 
 **Do not change the mail records in Cloudflare DNS** while setting up the site. For iCloud Custom Email Domain they are the two `MX` records, the `TXT` records that start with `apple-domain=` and `v=spf1`, and the `sig1._domainkey` CNAME, which must stay **DNS only**.
 
@@ -160,6 +160,20 @@ Leave *Include subdomains* off, or previews would redirect too.
 
 Then check from another network that the site opens, `www` leads to it, and `/admin` says “Not found”. Search engines are asked to stay away until you set `ALLOW_INDEXING=true` and release again.
 
+## Brand requests
+
+Visitors can ask for a brand to be researched, without email. This is off until you run:
+
+```bash
+./hf site requests
+```
+
+First add one permission to the API token: **Account, Workers KV Storage, Edit**. The command creates a small store at Cloudflare, connects it to the released site and makes a random key. The form appears with the next release. The privacy page changes to describe it, so it needs a new review.
+
+A visitor sends a brand and an optional note to `/requests`, the only address where a program runs (`scripts/static/worker.js`). Nothing about the visitor is stored. Every 15 minutes this computer asks for waiting requests with its key, files them encrypted under **Inbox** in the admin area, and deletes them at Cloudflare. **This computer calls out, and nothing calls in.** Requests that are never collected expire after 30 days.
+
+The free plan accepts 1,000 a day. If someone floods the form, add a rate limiting rule for `/requests` under **Security** in Cloudflare. To close the form, empty `BRAND_REQUESTS` in `production.env`, then build and release. Previews have no store, so the form there says it is closed.
+
 ## Updating
 
 Publishing a record in the admin area does not change the public site by itself. Run build, preview and release again. Also do so:
@@ -206,6 +220,7 @@ These need a server that accepts data from visitors. They are switched off on th
 | Newsletter sign-up, confirmation and unsubscribing | Not available. The page points to the RSS feed | Works |
 | Contact form delivery to the admin inbox | Opens the visitor's own email app, addressed to the right project mailbox | Works |
 | The project's own page counts in the admin area | Replaced by Cloudflare Web Analytics | Works |
+| Brand requests | Work after `./hf site requests` | Works |
 | Records appearing at the moment of approval | They appear after the next release | Works |
 
 Signing petitions, and emailing or calling representatives, always happens on the official page or in the visitor's own apps, so they need no backend.

@@ -134,6 +134,9 @@ ALLOW_INDEXING=false
 # "cloudflare" behind Cloudflare Tunnel, which "./hf tunnel" sets. "true" only behind
 # another reverse proxy that sets X-Forwarded-For itself.
 TRUST_PROXY=false
+# "./hf site requests" sets these, so visitors can ask for a brand without email.
+BRAND_REQUESTS=
+COLLECT_KEY=
 # Optional: the 32-character site token from Cloudflare Web Analytics.
 CF_WEB_ANALYTICS_TOKEN=
 # HTTPS port for the admin area on your Tailscale network. Never 443 or 8443 if another
@@ -399,6 +402,19 @@ site_purge() {
 # Every id except the first, which is the newest.
 node_json_ids() { grep -oE '"Id": *"[^"]+"' | sed 's/.*"\([^"]*\)"$/\1/' | tail -n +2; }
 
+# Lets visitors ask for a brand. Cloudflare holds each request until this computer collects it.
+site_requests() {
+  local p key; p=$(project)
+  dc ps --status running --services | grep -qx db || die "start the services first: ./hf start"
+  site_image humane-future-pages uploader
+  key=$(setting COLLECT_KEY); [ -n "$key" ] || key=$(openssl rand -hex 32)
+  COLLECT_KEY=$key PAGES_PROJECT=$p once -T -e COLLECT_KEY -e PAGES_PROJECT --entrypoint node uploader /tool/requests.mjs </dev/null || die "brand requests were not switched on."
+  set_value COLLECT_KEY "$key"; set_value BRAND_REQUESTS true
+  dc up -d jobs
+  say "Switched on. The form appears with the next release: build, read the privacy page, approve-policies, build, preview, release."
+  say "Requests arrive in the admin area under Inbox, about every 15 minutes."
+}
+
 site_view() {
   local url i; url="http://127.0.0.1:$(setting PREVIEW_PORT)"
   dc --profile site up -d --no-deps site-view
@@ -420,6 +436,7 @@ site_command() {
     preview) site_preview ;;
     release) site_release ;;
     purge) site_purge ;;
+    requests) site_requests ;;
     approve-policies) site_approve_policies ;;
     *) cat <<'EOF'
 Usage: ./hf site <command>
@@ -433,6 +450,7 @@ Usage: ./hf site <command>
              Record that the policy pages have been reviewed
   release    Put that same build on the public site, after your typed approval
   purge      Delete older versions from Cloudflare
+  requests   Let visitors ask for a brand, and show it in the admin inbox
 EOF
     ;;
   esac

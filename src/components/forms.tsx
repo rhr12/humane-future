@@ -4,7 +4,8 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
-import { manageSubscription, sendContact, subscribe } from "@/app/(site)/actions";
+import { manageSubscription, requestBrand, sendContact, subscribe } from "@/app/(site)/actions";
+import { BRAND_MAX, NOTE_MAX } from "@/lib/brand-request";
 import { TOPICS } from "@/lib/topics";
 import type { FormState } from "@/lib/validation";
 
@@ -86,6 +87,29 @@ export function ContactForm({ topic }: { topic?: string }) {
       </div>
       <Result state={state} />
       <button className="btn" disabled={pending}>{pending ? "Sending" : "Send message"}</button>
+    </form>
+  );
+}
+
+export function BrandRequestForm() {
+  const [state, action, pending] = useActionState(requestBrand, {});
+  if (state.ok) return <Result state={state} />;
+  const e = state.errors ?? {};
+  return (
+    <form action={action} noValidate className="relative max-w-[42rem] space-y-6">
+      <Honeypot />
+      <div>
+        <label className="label" htmlFor="br-brand">Brand</label>
+        <input id="br-brand" name="brand" className="field" required maxLength={BRAND_MAX} autoComplete="off" defaultValue={state.values?.brand} aria-invalid={!!e.brand} aria-describedby={e.brand ? "br-brand-e" : undefined} />
+        <ErrorText id="br-brand-e">{e.brand}</ErrorText>
+      </div>
+      <div>
+        <label className="label" htmlFor="br-note">Anything that would help (optional)</label>
+        <textarea id="br-note" name="note" rows={4} maxLength={NOTE_MAX} className="field" defaultValue={state.values?.note} aria-describedby="br-note-h" />
+        <p id="br-note-h" className="hint mt-1.5">For example, a product or a link to the company’s policy. Please leave out names, email addresses and anything about yourself.</p>
+      </div>
+      <Result state={state} />
+      <button className="btn" disabled={pending}>{pending ? "Sending" : "Send request"}</button>
     </form>
   );
 }

@@ -1,3 +1,5 @@
+import { STATIC } from "./static-site";
+
 /** Central access to configuration. Values are read lazily so builds need no secrets. */
 function required(name: string): string {
   const value = process.env[name];
@@ -61,6 +63,10 @@ export const env = {
   get cloudflareAnalyticsToken() {
     const v = process.env.CF_WEB_ANALYTICS_TOKEN ?? "";
     return this.isProduction && !this.adminEnabled && /^[a-f0-9]{32}$/.test(v) ? v : null;
+  },
+  /** Visitors can ask for a brand. A static copy needs the store that "./hf site requests" sets up. */
+  get brandRequests() {
+    return !STATIC || process.env.BRAND_REQUESTS === "true";
   },
   get secureCookies() {
     return process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : this.isProduction;

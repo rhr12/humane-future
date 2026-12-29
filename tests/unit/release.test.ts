@@ -47,17 +47,20 @@ describe("Cloudflare Web Analytics", () => {
   });
   it("never runs in the admin area", () => expect(counted(visit("https://example.org/", {}, { SITE_MODE: "admin" }))).toEqual(["0", false]));
   it("changes the privacy page to match", () => {
-    const says = (server: boolean, cloudflare: boolean, analytics: boolean) => policyText("privacy", { server, cloudflare, analytics });
+    const says = (server: boolean, cloudflare: boolean, analytics: boolean, requests = server) => policyText("privacy", { server, cloudflare, analytics, requests });
     expect(says(true, false, false)).toMatch(/load nothing/);
     expect(says(false, true, true)).toMatch(/We use Cloudflare Web Analytics/);
     expect(says(false, true, false)).toMatch(/do not use an analytics service/);
     expect(says(false, true, false)).not.toMatch(/If you subscribe|encrypted when stored/);
     expect(says(true, false, false)).toMatch(/If you subscribe/);
+    expect(says(false, true, false)).toMatch(/This site cannot receive forms/);
+    expect(says(false, true, false)).not.toMatch(/Brand requests/);
+    expect(says(false, true, false, true)).toMatch(/Cloudflare holds the request until[^]*Apart from brand requests/);
   });
 });
 
 describe("policies", () => {
-  const all = [true, false].flatMap((server) => [true, false].flatMap((analytics) => Object.keys(ABOUT).map((slug) => [slug, policyText(slug, { server, cloudflare: !server, analytics })] as const)));
+  const all = [true, false].flatMap((server) => [true, false].flatMap((on) => Object.keys(ABOUT).map((slug) => [slug, policyText(slug, { server, cloudflare: !server, analytics: on, requests: on })] as const)));
   it("never claim a legal status, an exemption or perfect safety", () => {
     for (const [slug, text] of all) expect(text, slug).not.toMatch(/501\(c\)|we are exempt|(fully|is|are) compliant|unhackable|100% secure|completely secure/i);
   });

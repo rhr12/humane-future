@@ -99,6 +99,19 @@ test("a brand goes from draft to public only when it is ready", async ({ page })
   expect((await page.request.get("/brands/quiet-test-balm")).status()).toBe(404);
 });
 
+test("a brand request shows in the admin inbox, without email", async ({ page }) => {
+  await page.goto("/brands/request");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByText("Enter the name of a brand.")).toBeVisible();
+  await page.getByLabel("Brand", { exact: true }).fill("Requested Test Balm");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByText("Your request has been received")).toBeVisible();
+  await signIn(page);
+  await page.goto("/admin/inbox");
+  await expect(page.getByRole("heading", { name: "Brand request" })).toBeVisible();
+  await expect(page.getByText("Brand: Requested Test Balm")).toBeVisible();
+});
+
 test("a private reply is redacted, checked and approved before anyone can read it", async ({ page }) => {
   accept(page);
   await signIn(page);

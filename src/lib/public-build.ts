@@ -67,7 +67,7 @@ type Options = {
 
 /** Record types with their own page, and the folder that page is saved in. */
 const PAGES: Record<string, { table: string; fixed: string[] }> = {
-  brands: { table: "Brand", fixed: [] }, companies: { table: "Company", fixed: [] }, accountability: { table: "Investigation", fixed: ["criteria"] },
+  brands: { table: "Brand", fixed: ["request"] }, companies: { table: "Company", fixed: [] }, accountability: { table: "Investigation", fixed: ["criteria"] },
   evidence: { table: "Evidence", fixed: [] }, news: { table: "Article", fixed: ["corrections"] }, action: { table: "Campaign", fixed: ["checklist"] },
 };
 /** Written by the project itself and loaded with the software, so no person approves them in the desk. */

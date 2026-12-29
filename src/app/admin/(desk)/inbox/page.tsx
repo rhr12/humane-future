@@ -17,7 +17,7 @@ export default async function Inbox() {
   const rows = await db().inboundMessage.findMany({ orderBy: [{ handledAt: { sort: "asc", nulls: "first" } }, { createdAt: "desc" }], take: 200 });
   return (
     <>
-      <Top title="Inbox">Messages from the contact form. They are encrypted in the database, and handled messages are deleted after 12 months.</Top>
+      <Top title="Inbox">Brand requests, and messages from the contact form. They are encrypted in the database, and handled messages are deleted after 12 months.</Top>
       {rows.length ? <ul className="rule-list">{rows.map((m) => {
         const { email, message } = open(m.contentEncrypted);
         return (

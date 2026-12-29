@@ -1,13 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test as base, type Page } from "@playwright/test";
+import { COLLECT_KEY } from "../../playwright.static.config";
 
-/** Every test also fails on script errors, blocked scripts, failed requests, and anything sent to a server. */
+/** Every test also fails on script errors, blocked scripts, failed requests, and anything sent to a server except a brand request. */
 const test = base.extend<{ watch: void }>({
   watch: [async ({ page }, use) => {
     const wrong: string[] = [];
     page.on("pageerror", (e) => wrong.push(e.message));
     page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("404")) wrong.push(m.text()); });
-    page.on("request", (r) => { if (r.method() !== "GET") wrong.push(`${r.method()} ${r.url()}`); });
+    page.on("request", (r) => { if (r.method() !== "GET" && !(r.url().endsWith("/requests") && page.url().endsWith("/brands/request"))) wrong.push(`${r.method()} ${r.url()}`); });
     await use();
     expect(wrong).toEqual([]);
   }, { auto: true }],
@@ -110,7 +111,7 @@ test("features that need a server say so and offer another way", async ({ page }
   await page.getByLabel("Message").fill("Hello & welcome");
   await expect(page.getByRole("link", { name: "Open in my email app" })).toHaveAttribute("href", "mailto:corrections@ourhumanefuture.org?subject=Correction%20or%20update&body=Hello%20%26%20welcome");
   await page.goto("/about/privacy");
-  await expect(page.getByText(/This site cannot receive forms/)).toBeVisible();
+  await expect(page.getByText(/Apart from brand requests, this site cannot receive forms/)).toBeVisible();
 });
 
 test("there is no admin area, server route or cookie, and the security headers are set", async ({ page, request, context }) => {
@@ -133,10 +134,42 @@ test("an added script does not run", async ({ page }) => {
 for (const colorScheme of ["light", "dark"] as const)
   test(`pages that behave differently are accessible in ${colorScheme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    for (const p of ["/", "/brands?q=zzz", "/alternatives?q=cleanser", "/search?q=brindle", "/reach-out?state=CA&county=06001", "/contact", "/newsletter"]) {
+    for (const p of ["/", "/brands?q=zzz", "/alternatives?q=cleanser", "/search?q=brindle", "/reach-out?state=CA&county=06001", "/contact", "/newsletter", "/brands/request"]) {
       await page.goto(p);
       await page.waitForLoadState("networkidle");
       const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
       expect(violations.map((v) => `${p} ${v.id}: ${v.nodes[0]!.target.join(" ")}`)).toEqual([]);
     }
   });
+
+test("a brand request waits at the host for the collector, and nobody else", async ({ page, request, baseURL }) => {
+  const headers = { authorization: `Bearer ${COLLECT_KEY}` };
+  type Item = { id: string; brand: string; note: string };
+  const waiting = async () => ((await (await request.get("/requests", { headers })).json()) as { items: Item[] }).items;
+  const remove = (items: Item[]) => request.delete("/requests", { headers, data: { ids: items.map((x) => x.id) } });
+  await remove(await waiting()); // left over from an earlier run
+
+  await page.goto("/brands");
+  await page.getByRole("link", { name: "Request a brand" }).click();
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByText("Enter the name of a brand.")).toBeFocused();
+  await page.getByLabel("Brand", { exact: true }).fill("Quiet Test Balm");
+  await page.getByLabel(/Anything that would help/).fill("Seen in a shop");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByText("Your request has been received")).toBeVisible();
+
+  const post = (data: unknown, extra: Record<string, string> = {}) => request.post("/requests", { data: JSON.stringify(data), headers: { "content-type": "application/json", origin: baseURL!, ...extra } });
+  expect((await post({ brand: "From elsewhere" }, { origin: "https://evil.example" })).status()).toBe(403);
+  expect((await post({ brand: "Plain form" }, { "content-type": "text/plain" })).status()).toBe(413);
+  expect((await post({ brand: "x".repeat(5000) })).status()).toBe(413);
+  expect((await post({ brand: " " })).status()).toBe(400);
+  expect((await post({ brand: "Robot", website: "x" })).status()).toBe(200);
+  expect((await request.get("/requests")).status()).toBe(404);
+  expect((await request.delete("/requests", { data: { ids: [] }, headers: { authorization: "Bearer wrong" } })).status()).toBe(404);
+
+  const items = await waiting();
+  expect(items.map((x) => x.brand)).toEqual(["Quiet Test Balm"]);
+  expect(Object.keys(items[0]!).sort()).toEqual(["at", "brand", "id", "note"]);
+  expect((await remove(items)).status()).toBe(200);
+  expect(await waiting()).toEqual([]);
+});

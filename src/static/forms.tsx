@@ -2,12 +2,14 @@
 
 /**
  * Takes the place of components/forms.tsx in the static site. Static hosting cannot receive
- * a form, so nothing here pretends to: messages open in the visitor's own email app.
+ * a form, so messages open in the visitor's own email app. The one exception is a brand request,
+ * which a small Worker holds until it is collected: see scripts/static/worker.js.
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CopyButton } from "@/components/client";
 import { MAILBOX } from "@/content/contacts";
+import { BRAND_MAX, NOTE_MAX, THANKS } from "@/lib/brand-request";
 import { TOPIC_MAILBOX, TOPICS, type Topic } from "@/lib/topics";
 
 export function NewsletterForm() {
@@ -48,5 +50,42 @@ export function ContactForm({}: { topic?: string }) {
         <CopyButton className="btn btn-quiet" label="Copy message" text={`To: ${email}\nSubject: ${subject}\n\n${message}`} />
       </div>
     </div>
+  );
+}
+
+const SORRY: Record<string, string> = { brand: "Enter the name of a brand.", closed: "This copy of the site cannot receive requests.", busy: "We cannot take more requests right now. Please try again tomorrow." };
+export function BrandRequestForm() {
+  const [state, setState] = useState<{ ok?: boolean; error?: string; pending?: boolean }>({});
+  const note = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (state.ok || state.error) note.current?.focus(); }, [state]);
+  async function send(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (state.pending) return;
+    const f = new FormData(e.currentTarget);
+    if (String(f.get("brand")).trim().length < 2) return setState({ error: "brand" });
+    setState({ pending: true });
+    try {
+      const r = await fetch("/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(f)) });
+      setState(r.ok ? { ok: true } : { error: ((await r.json().catch(() => ({}))) as { error?: string }).error ?? "unknown" });
+    } catch { setState({ error: "unknown" }); }
+  }
+  const said = state.ok ? THANKS : state.error && (SORRY[state.error] ?? "Your request was not sent. Please check your connection and try again.");
+  const result = <div aria-live="polite">{said && <p id="br-brand-e" ref={note} tabIndex={-1} className={`border-l-[3px] py-1 pl-4 ${state.ok ? "border-sage" : "border-alert"}`}>{said}</p>}</div>;
+  if (state.ok) return result;
+  return (
+    <form onSubmit={send} noValidate className="relative max-w-[42rem] space-y-6">
+      <div aria-hidden="true" className="absolute -left-[9999px]"><label>Leave this empty<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
+      <div>
+        <label className="label" htmlFor="br-brand">Brand</label>
+        <input id="br-brand" name="brand" className="field" required maxLength={BRAND_MAX} autoComplete="off" aria-invalid={state.error === "brand"} aria-describedby={state.error === "brand" ? "br-brand-e" : undefined} />
+      </div>
+      <div>
+        <label className="label" htmlFor="br-note">Anything that would help (optional)</label>
+        <textarea id="br-note" name="note" rows={4} maxLength={NOTE_MAX} className="field" aria-describedby="br-note-h" />
+        <p id="br-note-h" className="hint mt-1.5">For example, a product or a link to the company’s policy. Please leave out names, email addresses and anything about yourself.</p>
+      </div>
+      {result}
+      <button className="btn" disabled={state.pending}>{state.pending ? "Sending" : "Send request"}</button>
+    </form>
   );
 }

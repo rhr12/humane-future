@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Checked, ClassificationMark, DemoTag, Empty, Filters, PageHeader, Pagination } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
+import { env } from "@/lib/env";
 import { publicDb } from "@/lib/db";
 import { one, oneOf, pageOf, plural, type Params } from "@/lib/format";
 import { CATEGORY, CLASSIFICATION, labelsOf, VEGAN } from "@/lib/labels";
@@ -32,10 +33,11 @@ export default async function Brands({ searchParams }: { searchParams: Promise<P
     publicDb().brand.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * SIZE, take: SIZE, include: { company: true, certifications: { where: { state: "CERTIFIED" }, include: { certification: true } } } }),
     publicDb().certification.findMany({ orderBy: { name: "asc" } }),
   ]);
+  const suggest = env.brandRequests ? "/brands/request" : "/contact?topic=suggest-brand";
   return (
     <>
       <PageHeader title="Brand database" image={{ src: "/images/rabbit-portrait.jpg", alt: "A cottontail rabbit with a blade of grass in its mouth", position: "50% 25%" }}
-        aside={<Link href="/about/classifications" className="link">How we classify brands</Link>}>
+        aside={<div className="flex flex-wrap items-center gap-x-6 gap-y-3">{env.brandRequests && <Link href="/brands/request" className="btn">Request a brand</Link>}<Link href="/about/classifications" className="link">How we classify brands</Link></div>}>
         <p>What companies say about animal testing, what independent sources confirm, and what is still unknown.</p>
       </PageHeader>
       <div className="wrap py-10">
@@ -61,10 +63,10 @@ export default async function Brands({ searchParams }: { searchParams: Promise<P
           </ul>
         ) : (
           <Empty title={total === 0 && !q && !category && !classification ? "No brand profiles have been published yet." : "No brands match those filters."}>
-            <p>If a brand is missing, that says nothing about its practices. <Link href="/contact" className="link">Suggest a brand for us to research</Link>.</p>
+            <p>If a brand is missing, that says nothing about its practices. <Link href={suggest} className="link">Suggest a brand for us to research</Link>.</p>
           </Empty>
         )}
-        {STATIC && brands.length > 0 && <StaticList noun="brand" size={24} empty="No brands match those filters.">If a brand is missing, that says nothing about its practices. <Link href="/contact?topic=suggest-brand" className="link">Suggest a brand for us to research</Link>.</StaticList>}
+        {STATIC && brands.length > 0 && <StaticList noun="brand" size={24} empty="No brands match those filters.">If a brand is missing, that says nothing about its practices. <Link href={suggest} className="link">Suggest a brand for us to research</Link>.</StaticList>}
         <Pagination page={page} pages={Math.ceil(total / SIZE)} params={{ q, category, classification, vegan, certification }} />
       </div>
     </>

@@ -2,6 +2,8 @@ import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import type { Role } from "@/generated/prisma/enums";
 import { approveOpened, checkSheet, toCheck } from "@/lib/admin/check";
 import { importPack } from "@/lib/admin/import";
+import { collectRequests } from "@/lib/collect";
+import { decrypt } from "@/lib/crypto";
 import { publicationProblems } from "@/lib/admin/rules";
 import { approveAiChecked, remove, save, transition } from "@/lib/admin/service";
 import type { StaffUser } from "@/lib/auth/session";
@@ -10,7 +12,9 @@ import { db, intakeDb, publicDb, resetConnections } from "@/lib/db";
 import { today } from "@/lib/format";
 import { tidy } from "@/lib/maintenance";
 import { allow } from "@/lib/rate-limit";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -276,6 +280,58 @@ describe("research packs", () => {
   it("refuse attempts to publish or set hidden fields", async () => {
     await expect(importPack({ companies: [{ name: "Q", status: "PUBLISHED" }] })).rejects.toThrow(/unknown field status/);
     await expect(importPack({ users: [{ name: "Q" }] })).rejects.toThrow(/Unknown section/);
+  });
+});
+
+describe("brand requests", () => {
+  /** A stand-in for a remote service, open only while the test runs. */
+  const serve = async <T>(handler: (q: IncomingMessage, body: string, r: ServerResponse) => void, work: (url: string) => Promise<T>) => {
+    const s = createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)).on("end", () => handler(q, b, r)); });
+    await new Promise<void>((ok) => s.listen(0, "127.0.0.1", ok));
+    try { return await work(`http://127.0.0.1:${(s.address() as AddressInfo).port}`); } finally { s.close(); }
+  };
+  const id = (n: number) => `r:00000000-0000-4000-8000-00000000000${n}`;
+  it("are filed once, encrypted, and removed from the host", async () => {
+    let removed: string[] = [];
+    const items = [{ id: id(1), brand: " Quiet\u0000 Balm ", note: "Please\nlook", at: "2026-12-01T00:00:00Z" }, { id: id(2), brand: 5, note: null, at: "x" }, { id: id(3), brand: "Later", at: "2999-01-01T00:00:00Z" }];
+    await serve((q, body, r) => {
+      if (q.headers.authorization !== "Bearer key") { r.statusCode = 404; return r.end("{}"); }
+      if (q.method === "DELETE") removed = (JSON.parse(body) as { ids: string[] }).ids;
+      r.end(JSON.stringify(q.method === "GET" ? { items } : { ok: true }));
+    }, async (url) => {
+      expect(await collectRequests(url, "key")).toBe(2);
+      expect(removed).toEqual([id(1), id(2), id(3)]);
+      expect(await collectRequests(url, "key")).toBe(0);
+      await expect(collectRequests(url, "wrong")).rejects.toThrow(/404/);
+    });
+    const row = await db().inboundMessage.findUniqueOrThrow({ where: { id: id(1) } });
+    expect(row).toMatchObject({ topic: "Brand request", handledAt: null, createdAt: new Date("2026-12-01") });
+    expect(row.contentEncrypted).not.toContain("Balm");
+    expect(JSON.parse(decrypt(row.contentEncrypted))).toEqual({ message: "Brand: Quiet Balm\n\nPlease\nlook" });
+    expect((await db().inboundMessage.findUniqueOrThrow({ where: { id: id(3) } })).createdAt.getTime()).toBeLessThanOrEqual(Date.now());
+    await db().inboundMessage.deleteMany({ where: { topic: "Brand request" } });
+  });
+  it("never send the key on to another address, and refuse odd answers", async () => {
+    let leaked = 0;
+    await serve((_q, _b, r) => { leaked++; r.end("{}"); }, (other) => serve((_q, _b, r) => { r.writeHead(302, { location: other }); r.end(); }, (url) => expect(collectRequests(url, "key")).rejects.toThrow()));
+    expect(leaked).toBe(0);
+    await serve((_q, _b, r) => r.end(JSON.stringify({ items: [{ id: "../users" }] })), (url) => expect(collectRequests(url, "key")).rejects.toThrow());
+  });
+  it("are set up at Cloudflare for the released site only, with a clear message if the token may not", async () => {
+    const run = (api: string) => new Promise<{ code: number; out: string }>((ok) => execFile("node", ["deploy/pages/requests.mjs"], { env: { PATH: process.env.PATH, CLOUDFLARE_API: api, CLOUDFLARE_API_TOKEN: "t", CLOUDFLARE_ACCOUNT_ID: "acc", PAGES_PROJECT: "site", COLLECT_KEY: "ab".repeat(32) } } as never, (e, out, err) => ok({ code: e ? 1 : 0, out: `${String(out)}${String(err)}` })));
+    const stores: { id: string; title: string }[] = [];
+    let config: Record<string, unknown> = {};
+    const cloudflare = (q: IncomingMessage, body: string, r: ServerResponse) => {
+      const answer = (result: unknown) => r.end(JSON.stringify({ success: true, result }));
+      if (q.url!.startsWith("/accounts/acc/storage/kv/namespaces")) { if (q.method === "POST") stores.push({ id: "ns1", ...(JSON.parse(body) as { title: string }) }); return answer(q.method === "POST" ? stores[0] : stores); }
+      if (q.method === "PATCH") config = JSON.parse(body) as Record<string, unknown>;
+      answer(config);
+    };
+    await serve(cloudflare, async (url) => { for (let n = 0; n < 2; n++) expect(await run(url)).toMatchObject({ code: 0 }); });
+    expect(stores).toHaveLength(1);
+    expect(config).toEqual({ deployment_configs: { production: { kv_namespaces: { REQUESTS: { namespace_id: "ns1" } }, env_vars: { COLLECT_KEY: { type: "secret_text", value: "ab".repeat(32) } } } } });
+    const refused = await serve((_q, _b, r) => { r.statusCode = 403; r.end(JSON.stringify({ success: false, errors: [{ code: 10000, message: "Authentication error" }] })); }, run);
+    expect(refused).toMatchObject({ code: 1, out: expect.stringContaining("Workers KV Storage, Edit") });
   });
 });
 

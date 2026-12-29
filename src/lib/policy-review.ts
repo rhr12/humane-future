@@ -4,7 +4,7 @@ import { env } from "@/lib/env";
 import { STATIC } from "@/lib/static-site";
 
 /** How this copy is set up, which decides what the policies have to say. */
-export const setup = (): Setup => ({ server: !STATIC, cloudflare: STATIC || env.trustProxy === "cloudflare", analytics: !!env.cloudflareAnalyticsToken });
+export const setup = (): Setup => ({ server: !STATIC, cloudflare: STATIC || env.trustProxy === "cloudflare", analytics: !!env.cloudflareAnalyticsToken, requests: env.brandRequests });
 
 /** Changes whenever a word of any policy changes, or a setting changes what the policies say. */
 export const policyVersion = (s: Setup) =>

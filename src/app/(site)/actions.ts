@@ -1,5 +1,6 @@
 "use server";
 
+import { cleanRequest, REQUEST_TOPIC, requestText, THANKS } from "@/lib/brand-request";
 import { encrypt, keyedHash, randomToken, sha256 } from "@/lib/crypto";
 import { intakeDb } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -59,5 +60,17 @@ export async function sendContact(_: FormState, form: FormData): Promise<FormSta
   const db = intakeDb();
   if (!(await allow(db, `contact:${await callerKey()}`, 5, 3600))) return { ...BUSY, values };
   await db.inboundMessage.createMany({ data: [{ topic: TOPICS[parsed.data.topic], contentEncrypted: encrypt(JSON.stringify({ email: parsed.data.email, message: parsed.data.message })) }] });
+  return done;
+}
+
+export async function requestBrand(_: FormState, form: FormData): Promise<FormState> {
+  const done: FormState = { ok: true, message: THANKS };
+  if (form.get("website")) return done;
+  const values = { brand: String(form.get("brand") ?? "").slice(0, 200), note: String(form.get("note") ?? "").slice(0, 1000) };
+  const clean = cleanRequest(values);
+  if (!clean) return { errors: { brand: "Enter the name of a brand." }, values };
+  const db = intakeDb();
+  if (!(await allow(db, `brand-request:${await callerKey()}`, 10, 3600))) return { ...BUSY, values };
+  await db.inboundMessage.createMany({ data: [{ topic: REQUEST_TOPIC, contentEncrypted: encrypt(JSON.stringify({ message: requestText(clean) })) }] });
   return done;
 }

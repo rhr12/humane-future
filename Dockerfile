@@ -57,7 +57,7 @@ WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 SITE_MODE=public DATA_DIR=/data
 COPY --from=static-build --chown=node:node /app/.next/standalone ./
 COPY --from=static-build --chown=node:node /app/.next/static ./.next/static
-COPY --from=static-build --chown=node:node /app/scripts/static/export.mjs ./export.mjs
+COPY --from=static-build --chown=node:node /app/scripts/static/export.mjs /app/scripts/static/worker.js ./
 COPY --chown=node:node public ./public
 RUN mkdir -p /data/public .next/cache && chown -R node:node /data .next/cache
 USER node

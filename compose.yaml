@@ -128,6 +128,9 @@ services:
       BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-9}
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
       BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+      # Fetches brand requests that visitors left at the web host. Empty until "./hf site requests".
+      SITE_URL: ${SITE_URL:-}
+      COLLECT_KEY: ${COLLECT_KEY:-}
     volumes: ["public-files:/data/public", "private-files:/data/private", "${BACKUP_PATH:-./backups}:/backups"]
     tmpfs: ["/tmp"]
     networks: [private-data, private-edge]
@@ -157,6 +160,7 @@ services:
       SITE_URL: ${SITE_URL:-}
       ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
       CF_WEB_ANALYTICS_TOKEN: ${CF_WEB_ANALYTICS_TOKEN:-}
+      BRAND_REQUESTS: ${BRAND_REQUESTS:-}
       POLICIES_REVIEWED: ${POLICIES_REVIEWED:-}
     volumes: ["public-files:/data/public:ro", "./site:/site"]
     tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]

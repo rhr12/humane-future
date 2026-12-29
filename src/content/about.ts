@@ -12,6 +12,8 @@ export type Setup = {
   cloudflare: boolean;
   /** Cloudflare Web Analytics is switched on. */
   analytics: boolean;
+  /** Visitors can ask for a brand to be researched. */
+  requests: boolean;
 };
 type Group = "legal" | "standards" | "conduct";
 type Policy = { title: string; short?: string; intro: string; group: Group; reviewed: string; body: string | ((s: Setup) => string) };
@@ -23,7 +25,7 @@ export const GROUPS: Record<Group, string> = { legal: "Privacy and legal", stand
 export const ABOUT: Record<string, Policy> = {
   privacy: {
     title: "Privacy policy", short: "Privacy", intro: "We collect as little as we can, and we never sell it.", group: "legal", reviewed: "2026-12-29",
-    body: ({ server, cloudflare, analytics }) => lines(
+    body: ({ server, cloudflare, analytics, requests }) => lines(
       `## The short version
 
 - You can use the whole site without an account, and without telling us who you are.
@@ -64,7 +66,10 @@ We receive your address, your message and anything you attach. Our mail is hoste
 We aim to delete ordinary messages within 12 months of dealing with them. We keep company responses and correction requests for as long as the record they concern is published, because they explain why it says what it says. We do not publish your message or your name without your permission.
 
 Please leave out anything we do not need, such as your home address, your school or information about your health.`,
-      !server && "## What this site cannot do\n\nThis site cannot receive forms, so nothing you type here reaches us unless you send an email yourself. Email news is not available yet, so we collect no addresses for it.",
+      requests && `## Brand requests
+
+When you ask us to research a brand, we receive the brand and any note you add, with the time. The form does not ask who you are, and we do not store your IP address or anything about your device with the request. Please do not put personal details in the note. ${server ? "" : "Cloudflare holds the request until our own computer collects it, usually within an hour, and deletes it after 30 days at the latest. "}We store it in encrypted form and delete it within 12 months of dealing with it.`,
+      !server && `## What this site cannot do\n\n${requests ? "Apart from brand requests, this" : "This"} site cannot receive forms, so nothing else you type here reaches us unless you send an email yourself. Email news is not available yet, so we collect no addresses for it.`,
       `## Who else receives information
 
 - ${cloudflare ? "**Cloudflare,** as described above." : "**Nobody,** when you only read the site."}
@@ -92,11 +97,11 @@ We change this page when the site changes. The date below shows the latest versi
   },
   "childrens-privacy": {
     title: "Children's privacy", intro: "Everything here can be read and used without telling us anything about yourself.", group: "legal", reviewed: "2026-12-29",
-    body: ({ server, analytics }) => `This site is written for a general audience, and some pages are made for students. None of it asks children for personal information.
+    body: ({ server, analytics, requests }) => `This site is written for a general audience, and some pages are made for students. None of it asks children for personal information.
 
 ## What students can use without giving any information
 
-The virtual frog, the quiz, the state policy table, the letter templates, the checklist and the downloads all work without an account, a name or an email address. Answers and letters stay in the browser on your device. We cannot see them.${analytics ? " We do not load our visitor statistics on the student dissection pages." : ""}
+The virtual frog, the quiz, the state policy table, the letter templates, the checklist and the downloads all work without an account, a name or an email address. Answers and letters stay in the browser on your device. We cannot see them.${requests ? " The form for requesting a brand asks only for the brand and an optional note." : ""}${analytics ? " We do not load our visitor statistics on the student dissection pages." : ""}
 
 ## If you are under 13
 

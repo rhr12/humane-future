@@ -142,6 +142,11 @@ https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
 `;
 await save("_headers", common);
+// One small program at the web host, which runs for this address alone. Every other page is a plain file.
+if (process.env.BRAND_REQUESTS === "true") {
+  await save("_worker.js", await readFile(new URL("./worker.js", import.meta.url)));
+  await save("_routes.json", JSON.stringify({ version: 1, include: ["/requests"], exclude: [] }));
+}
 
 const list = async (dir) => (await Promise.all((await readdir(dir, { withFileTypes: true })).map((e) => (e.isDirectory() ? list(path.join(dir, e.name)) : [path.join(dir, e.name)])))).flat();
 console.log(`Saved ${pages.size} pages, ${(await list(out)).length} files in all.`);
