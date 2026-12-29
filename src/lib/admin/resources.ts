@@ -8,6 +8,9 @@ export type Field =
   | (Base & { type: "select" | "multiselect"; options: [string, string][]; initial?: string })
   | (Base & { type: "relation" | "relations"; to: string });
 
+/** Records that make no claim about a company, so an AI check may stand in for a person's. The page says which it was. */
+export const AI_CHECKABLE = ["contacts", "resources", "petitions", "state-policies"];
+
 export type Resource = {
   key: string;
   /** Prisma delegate name. */

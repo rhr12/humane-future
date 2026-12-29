@@ -6,7 +6,7 @@
 2. **Open it yourself** and enter the verification date. The date means a person read it that day.
 3. **Write the record.** Say what the source says and where it stops. Quote exactly, and tick “exact quotation” only for exact words.
 4. **Submit for review.** The page lists anything still missing.
-5. **An editor approves,** one record at a time, and confirms having opened every source. Publish the sources first: a brand or article cannot go live while a source it cites is unpublished. There is no bulk approval. Until then, nobody outside the team can see it.
+5. **An editor approves,** one record at a time, and confirms having opened every source. Publish the sources first: a brand or article cannot go live while a source it cites is unpublished. The one exception is described under [Records checked with AI](#records-checked-with-ai). Until then, nobody outside the team can see it.
 
 ## Classifications
 
@@ -43,6 +43,14 @@ Text: open the message, choose “Prepare or manage the public version”, redac
 ## Research packs
 
 `./hf import <file>` adds records in bulk to the review queue. It cannot publish, and it leaves existing records alone. `./hf import <file> --refresh` also replaces imported records that are still in review and that nobody has edited; it lists the ones it left alone. The JSON uses the field names in `src/lib/admin/resources.ts`, with web address names for links between records. Keep packs in `private-data/`, which Git ignores.
+
+## Records checked with AI
+
+A pack can mark a contact, resource, petition or state policy with `aiCheckedOn`, the date on which AI compared it with its source. The review queue then offers one button that approves all of them. Every record still has to pass the publication rules, and the approval is logged under the editor's name.
+
+- The public site says “Checked against its source with AI” for these. “Verified” is kept for records that a person dated.
+- Editing a record removes the mark, so it then needs a person's date.
+- Sources, certification programs, companies, brands and campaigns can never carry the mark.
 
 ## Putting it on the public website
 

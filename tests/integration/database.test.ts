@@ -2,7 +2,7 @@ import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import type { Role } from "@/generated/prisma/enums";
 import { importPack } from "@/lib/admin/import";
 import { publicationProblems } from "@/lib/admin/rules";
-import { remove, save, transition } from "@/lib/admin/service";
+import { approveAiChecked, remove, save, transition } from "@/lib/admin/service";
 import type { StaffUser } from "@/lib/auth/session";
 import { createBackup, listBackups, restoreBackup, verifyBackup } from "@/lib/backup";
 import { db, intakeDb, publicDb, resetConnections } from "@/lib/db";
@@ -211,6 +211,25 @@ describe("research packs", () => {
     expect(await get("r-live")).toMatchObject({ name: "r-live 1", status: "PUBLISHED", findings: [{ summary: "v1" }] });
     expect((await db().corporateStatement.findMany({ where: { company: { slug: "r-co" } } })).map((s) => s.text)).toEqual(["Statement 2"]);
     expect(await importPack(v(3), { refresh: true })).toMatchObject({ brands: { refreshed: 1 } });
+  });
+  it("checked with AI can be approved as a group, and never pass as a person's check", async () => {
+    const contact = (slug: string, extra = {}) => ({ slug, organization: slug, category: "GOVERNMENT_AGENCY", purpose: "p", phone: "202-555-0100", sourceUrl: "https://example.org/", ...extra });
+    const ai = { aiCheckedOn: "2026-12-29" };
+    await expect(importPack({ companies: [{ name: "AI", ...ai }] })).rejects.toThrow(/unknown field aiCheckedOn/);
+    await expect(importPack({ brands: [{ name: "AI", ...ai }] })).rejects.toThrow(/unknown field aiCheckedOn/);
+    await importPack({ contacts: [contact("ai-one", ai), contact("ai-edited", ai), contact("ai-broken", { ...ai, sourceUrl: undefined }), contact("ai-none")] });
+    const get = (slug: string) => db().contact.findUniqueOrThrow({ where: { slug } });
+    const edited = await get("ai-edited");
+    await save(staff.EDITOR, "contacts", edited.id, form({ organization: "ai-edited", slug: "ai-edited", category: "GOVERNMENT_AGENCY", purpose: "changed", phone: "202-555-0100", sourceUrl: "https://example.org/", updatedAt: edited.updatedAt.toISOString() }));
+    expect(await get("ai-edited")).toMatchObject({ purpose: "changed", aiCheckedOn: null });
+    await expect(approveAiChecked(staff.RESEARCHER)).rejects.toThrow();
+    const result = await approveAiChecked(staff.EDITOR);
+    expect(result.approved).toBe(1);
+    expect(result.problems).toEqual([expect.stringContaining("ai-broken")]);
+    expect(await get("ai-one")).toMatchObject({ status: "PUBLISHED", verifiedAt: null });
+    for (const slug of ["ai-edited", "ai-broken", "ai-none"]) expect((await get(slug)).status).toBe("IN_REVIEW");
+    expect(await db().auditLog.count({ where: { action: "content.approve", entityId: (await get("ai-one")).id, actorId: staff.EDITOR.id } })).toBe(1);
+    await db().contact.deleteMany({ where: { slug: { startsWith: "ai-" } } });
   });
   it("refuse attempts to publish or set hidden fields", async () => {
     await expect(importPack({ companies: [{ name: "Q", status: "PUBLISHED" }] })).rejects.toThrow(/unknown field status/);

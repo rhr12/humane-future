@@ -213,9 +213,9 @@ Write to ${mail("contact")} with the address of the page, what the work is, and 
     body: `## Every record goes through the same steps
 
 1. **Research.** Facts are entered as unreviewed research, which only the project can see.
-2. **Check.** A person opens each source and records the date.
+2. **Check.** For sources, companies and brands, a person opens each source and records the date. Contacts, learning resources, petitions and state rules may be checked by artificial intelligence instead. Their pages then say "Checked against its source with AI" and give the date. "Verified" always means that a person checked.
 3. **Reply.** A company is asked before we publish that testing is documented.
-4. **Approval.** An editor approves the exact text. The software refuses if a source, a date or a justification is missing, and records who approved it.
+4. **Approval.** An editor approves each source, company and brand one at a time. Records checked with AI may be approved as a group. The software refuses if a source, a date or a justification is missing, and records who approved it.
 5. **Review.** Records are checked again within 12 months. Overdue records say so in public.
 
 ## Fairness to companies
@@ -236,7 +236,7 @@ We advocate for ending unnecessary animal suffering, and we say so openly. Opini
 
 ## Automated tools
 
-Software, including artificial intelligence, may help us find sources, draft text or write code. It cannot publish. A person checks every fact against its source first.
+Software, including artificial intelligence, may help us find sources, draft text or write code. It cannot publish: a person approves every release. A person checks every claim about a company against its source first. Contacts, learning resources, petitions and state rules may be checked only by artificial intelligence, which makes mistakes, so follow the source link before you rely on one. Those records are labeled.
 
 ## Invented examples
 
@@ -273,7 +273,7 @@ The [classification standards](/about/classifications) define each label.
 
 ## Dates and verification
 
-A reviewer opens every source before a record is published and enters the date. We show when a source was published, or say that it carries no date. Records are due for review within 12 months, or sooner if a company changes hands or changes its policy. Records past their review date are marked publicly.
+For sources, companies and brands, a reviewer opens every source before a record is published and enters the date. Contacts, learning resources, petitions and state rules may instead be checked against their source by artificial intelligence. Those records say so, with the date. We show when a source was published, or say that it carries no date. Records are due for review within 12 months, or sooner if a company changes hands or changes its policy. Records past their review date are marked publicly.
 
 ## Contacting companies
 

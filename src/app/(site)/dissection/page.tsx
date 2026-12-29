@@ -17,7 +17,7 @@ export default async function Dissection() {
   ]);
   const list = (s: ResourceSection) => {
     const rows = resources.filter((r) => r.section === s);
-    return rows.length ? <ul className="rule-list">{rows.map((r) => <li key={r.id} className="grid gap-x-10 gap-y-1 py-5 md:grid-cols-[1fr_12rem]"><div><External href={r.url} className="link font-semibold">{r.isDownload ? `Download: ${r.title}` : r.title}</External> <DemoTag show={r.isDemo} /><p className="mt-1 max-w-[64ch] text-muted">{r.description}</p></div><div className="hint">{r.provider}<br />{r.cost}{!r.url.startsWith("/") && <><br /><Checked date={r.verifiedAt} /></>}</div></li>)}</ul> : <p className="text-muted">We are verifying resources for this section.</p>;
+    return rows.length ? <ul className="rule-list">{rows.map((r) => <li key={r.id} className="grid gap-x-10 gap-y-1 py-5 md:grid-cols-[1fr_12rem]"><div><External href={r.url} className="link font-semibold">{r.isDownload ? `Download: ${r.title}` : r.title}</External> <DemoTag show={r.isDemo} /><p className="mt-1 max-w-[64ch] text-muted">{r.description}</p></div><div className="hint">{r.provider}<br />{r.cost}{!r.url.startsWith("/") && <><br /><Checked date={r.verifiedAt} ai={r.aiCheckedOn} /></>}</div></li>)}</ul> : <p className="text-muted">We are verifying resources for this section.</p>;
   };
   return (
     <>

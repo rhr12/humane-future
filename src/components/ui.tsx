@@ -102,7 +102,9 @@ export function DateText({ date, style }: { date: Date | null | undefined; style
   return date ? <time dateTime={isoDate(date)}>{formatDate(date, style)}</time> : <>Not recorded</>;
 }
 
-export function Checked({ date, due, label = "Verified" }: { date: Date | null | undefined; due?: Date | null; label?: string }) {
+/** A person's check is "Verified". A check by software alone always says so. */
+export function Checked({ date, ai, due, label = "Verified" }: { date: Date | null | undefined; ai?: Date | null; due?: Date | null; label?: string }) {
+  if (!date && ai) return <Checked date={ai} due={due} label="Checked against its source with AI" />;
   if (!date) return <span className="hint">Not yet verified</span>;
   return (
     <span className="hint">

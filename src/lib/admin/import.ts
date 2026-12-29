@@ -1,6 +1,7 @@
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { parseForm, slugify } from "./parse";
-import { RESOURCES, type Resource } from "./resources";
+import { AI_CHECKABLE, RESOURCES, type Resource } from "./resources";
 import { delegate } from "./service";
 
 type Entry = Record<string, unknown>;
@@ -18,7 +19,8 @@ async function idFor(to: string, slug: string, where: string) {
 }
 
 async function parse(r: Resource, entry: Entry, where: string) {
-  const known = new Set([...r.fields.map((f) => f.name), ...(r.children ?? [])]);
+  const checkable = AI_CHECKABLE.includes(r.key);
+  const known = new Set([...r.fields.map((f) => f.name), ...(r.children ?? []), ...(checkable ? ["aiCheckedOn"] : [])]);
   const unknown = Object.keys(entry).filter((k) => !known.has(k));
   if (unknown.length) throw new Error(`${where}: unknown field ${unknown.join(", ")}.`);
   const form = new FormData();
@@ -35,7 +37,9 @@ async function parse(r: Resource, entry: Entry, where: string) {
   // The parent link is filled in by the importer.
   const errors = Object.entries(out.errors).filter(([k]) => k !== r.parent?.field);
   if (errors.length) throw new Error(`${where}: ${errors.map(([k, m]) => `${k}: ${m}`).join(" ")}`);
-  return { ...out.data, ...Object.fromEntries(Object.entries(out.relations).map(([k, v]) => [k, { connect: v }])) };
+  const ai = entry.aiCheckedOn;
+  if (ai && !z.iso.date().safeParse(ai).success) throw new Error(`${where}: aiCheckedOn must be a date.`);
+  return { ...out.data, ...(checkable && { aiCheckedOn: ai ? new Date(`${String(ai)}T00:00:00Z`) : null }), ...Object.fromEntries(Object.entries(out.relations).map(([k, v]) => [k, { connect: v }])) };
 }
 
 /** True while nobody has edited, approved or added to a record since it was imported. */

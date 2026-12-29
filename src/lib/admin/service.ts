@@ -8,7 +8,7 @@ import { today } from "@/lib/format";
 import { CLASSIFICATION } from "@/lib/labels";
 import { recalculateMetrics } from "@/lib/metrics";
 import { parseForm } from "./parse";
-import { getResource, permissionsFor, RESOURCES, type Resource } from "./resources";
+import { AI_CHECKABLE, getResource, permissionsFor, RESOURCES, type Resource } from "./resources";
 import { publicationProblems } from "./rules";
 
 export type Row = Record<string, unknown> & { id: string };
@@ -61,6 +61,8 @@ export async function save(user: StaffUser, key: string, id: string | null, form
 
   // A child keeps its parent; a new one takes it from the form.
   const values: Record<string, unknown> = { ...data };
+  // The AI check covered the old text, so an edited record needs a person's date.
+  if (AI_CHECKABLE.includes(key)) values.aiCheckedOn = null;
   if (!before && resource.parent && !(resource.parent.field in values)) {
     const parentField = form.get("parentField") === "companyId" && ["statements", "policy-changes"].includes(resource.key) ? "companyId" : resource.parent.field;
     values[parentField] = String(form.get("parentId") ?? "");
@@ -208,6 +210,29 @@ export async function transition(user: StaffUser, key: string, id: string, step:
   await audit(user, `content.${step}`, { type: key, id }, String(row[resource.title] ?? "").slice(0, 120));
   const warning = key === "evidence" && row.status === "PUBLISHED" ? await recheckDependents(user, await dependents(id)) : undefined;
   return { id, message: warning };
+}
+
+/** Imported records that an AI check matched to their source, and that no person has dated yet. */
+export async function aiChecked() {
+  const found = await Promise.all(AI_CHECKABLE.map(async (key) => {
+    const resource = RESOURCES[key]!;
+    const rows = await delegate(resource).findMany({ where: { status: "IN_REVIEW", isDemo: false, verifiedAt: null, aiCheckedOn: { not: null } }, orderBy: { [resource.title]: "asc" } });
+    return rows.map((row) => ({ resource, row }));
+  }));
+  return found.flat();
+}
+
+/** One person approves the whole group. Each record still has to pass the publication rules, and is logged under their name. */
+export async function approveAiChecked(user: StaffUser) {
+  if (!can(user.role, "content.publish")) throw new Forbidden();
+  let approved = 0;
+  const problems: string[] = [];
+  for (const { resource, row } of await aiChecked()) {
+    const result = await transition(user, resource.key, row.id, "approve", "Approved as a group after an AI check against the source.");
+    if (result.id) approved++;
+    else problems.push(`${String(row[resource.title])}: ${result.message}`);
+  }
+  return { approved, problems };
 }
 
 export async function options(to: string): Promise<[string, string][]> {

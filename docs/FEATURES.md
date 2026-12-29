@@ -22,7 +22,7 @@
 
 | Item | Why |
 |---|---|
-| Real published records | Research is supplied separately as unpublished drafts. A person must verify each source |
+| Real published records | Research is supplied separately as unpublished drafts. A person must verify each source, except for the kinds of record that can be [checked with AI](PUBLISHING.md#records-checked-with-ai) |
 | Independent accessibility audit | Needs people who use assistive technology |
 | Legal review | Needed before publishing claims about companies |
 | State legislators | The lookup covers the U.S. Congress only |

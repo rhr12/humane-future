@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { Role } from "@/generated/prisma/enums";
 import { act, Problem, type ActionState } from "@/lib/admin/act";
 import { getResource } from "@/lib/admin/resources";
-import { recheckEvidence, remove, save, transition } from "@/lib/admin/service";
+import { approveAiChecked, recheckEvidence, remove, save, transition } from "@/lib/admin/service";
 import { audit } from "@/lib/audit";
 import { currentUser, endSession, startSession } from "@/lib/auth/session";
 import { newTotpSecret, verifyTotp } from "@/lib/auth/totp";
@@ -173,6 +173,14 @@ export async function moveRecord(key: string, id: string, step: string, _: S, fo
     if (step === "approve" && form.get("checked") !== "on") return { errors: { checked: "Confirm that you checked the sources yourself." } };
     const result = await transition(me, key, id, step, str(form, "comment", 1000));
     return result.message ? { message: result.message } : { ok: true };
+  });
+}
+
+export async function approveChecked(): Promise<S> {
+  return act("content.publish", async (me) => {
+    const { approved, problems } = await approveAiChecked(me);
+    const done = `${approved} approved. They reach the public site with the next release.`;
+    return problems.length ? { message: `${done} Not approved: ${problems.join(" ")}` } : done;
   });
 }
 

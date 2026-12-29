@@ -42,7 +42,7 @@ export default async function Petitions({ searchParams }: { searchParams: Promis
                     <div><dt className="font-semibold">Who can take part</dt><dd>{x.eligibility}</dd></div>
                   </dl>
                   {x.signatureCount !== null && !!x.signatureGoal && <div><progress className="h-2 w-full accent-[var(--brand)]" value={x.signatureCount} max={x.signatureGoal} aria-label={`${formatNumber(x.signatureCount)} of ${formatNumber(x.signatureGoal)} signatures`} /></div>}
-                  <div><Checked date={x.verifiedAt} /></div>
+                  <div><Checked date={x.verifiedAt} ai={x.aiCheckedOn} /></div>
                 </div>
               </li>
             ))}

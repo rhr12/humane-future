@@ -54,12 +54,12 @@ export async function publicationProblems(model: string, id: string): Promise<st
     case "contact": {
       const x = await c.contact.findUniqueOrThrow({ where: { id } });
       need(x.phone || x.email || x.formUrl || x.websiteUrl, "Add at least one way to make contact.");
-      need(x.verifiedAt && x.sourceUrl, "Record where the organization publishes these details, and when you checked.");
+      need((x.verifiedAt || x.aiCheckedOn) && x.sourceUrl, "Record where the organization publishes these details, and when you checked.");
       break;
     }
     case "petition": {
       const p = await c.petition.findUniqueOrThrow({ where: { id } });
-      need(p.verifiedAt, "Enter the date the petition page was verified.");
+      need(p.verifiedAt || p.aiCheckedOn, "Enter the date the petition page was verified.");
       if (p.signatureCount !== null) need(p.signatureCheckedAt, "Enter the date the signature count was checked.");
       break;
     }
@@ -71,7 +71,7 @@ export async function publicationProblems(model: string, id: string): Promise<st
     }
     case "statePolicy": {
       const s = await c.statePolicy.findUniqueOrThrow({ where: { id } });
-      need(s.verifiedAt && s.reviewDueAt, "Enter the verification date and the next review date.");
+      need((s.verifiedAt || s.aiCheckedOn) && s.reviewDueAt, "Enter the verification date and the next review date.");
       need(s.sourceUrl, "Link to the source.");
       if (s.policyType !== "NONE_FOUND") need(s.citation, "Add the legal or policy citation.");
       break;
@@ -86,7 +86,7 @@ export async function publicationProblems(model: string, id: string): Promise<st
     }
     case "resource": {
       const r = await c.resource.findUniqueOrThrow({ where: { id } });
-      need(r.verifiedAt, "Enter the date the link was verified.");
+      need(r.verifiedAt || r.aiCheckedOn, "Enter the date the link was verified.");
       break;
     }
   }

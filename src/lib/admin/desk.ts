@@ -17,7 +17,7 @@ export async function staleRecords() {
   const out: { resource: Resource; row: Row }[] = [];
   for (const r of PUBLISHABLE.filter((x) => has(x, "verifiedAt") || has(x, "lastVerifiedAt"))) {
     for (const row of await delegate(r).findMany({ where: { status: "PUBLISHED" }, take: 1000 })) {
-      if (isStale((row.verifiedAt ?? row.lastVerifiedAt) as Date | null, row.reviewDueAt as Date | null)) out.push({ resource: r, row });
+      if (isStale((row.verifiedAt ?? row.lastVerifiedAt ?? row.aiCheckedOn) as Date | null, row.reviewDueAt as Date | null)) out.push({ resource: r, row });
     }
   }
   return out;

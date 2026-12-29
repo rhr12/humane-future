@@ -38,6 +38,18 @@ test("admin pages are accessible in both themes", async ({ page }) => {
   }
 });
 
+test("records checked with AI are approved together, and labeled in public", async ({ page }) => {
+  accept(page);
+  await signIn(page);
+  await page.goto("/admin/review");
+  await page.getByRole("button", { name: "Approve all 1" }).click();
+  await expect(page.getByRole("heading", { name: "Checked with AI, ready to approve together" })).toBeHidden();
+  await page.goto("/action");
+  const row = page.getByRole("listitem").filter({ hasText: "AI-checked test resource" });
+  await expect(row).toContainText("Checked against its source with AI Dec 29, 2026");
+  await expect(row).not.toContainText("Verified");
+});
+
 test("a brand goes from draft to public only when it is ready", async ({ page }) => {
   accept(page);
   await signIn(page);

@@ -18,8 +18,8 @@ Status on 29 December 2026: **the owner approved a first release, and the site i
 |---|---|
 | Types and code style | Passed |
 | Unit tests | 41 passed |
-| Database and permission tests | 31 passed |
-| Browser and accessibility tests, server version | 104 passed, covering all policy pages in light and dark mode |
+| Database and permission tests | 32 passed |
+| Browser and accessibility tests, server version | 105 passed, covering all policy pages in light and dark mode |
 | Browser and accessibility tests, static version | 15 passed in Cloudflare's local Pages emulator |
 | Known vulnerabilities in dependencies | None reported by `npm audit` |
 | Publishing rehearsal on production containers | Passed against a local stand-in for Cloudflare |
@@ -44,7 +44,7 @@ If the domain ever shows an error, see [error 522 or 525](CLOUDFLARE-PAGES.md#if
 1. **Create the Pages project** with `./hf site setup`.
 2. **Review the policies.** `release` refuses until their exact wording is recorded as reviewed.
 3. **Answer the legal questions** below.
-4. **Verify real research.** All of it is unreviewed, so the brand database would launch almost empty. That is allowed, and the pages say so honestly.
+4. **Verify real research.** Brands, companies and sources need a person. Contacts, resources, petitions and state rules can be approved as a group after an AI check, and say so in public. That is allowed, and the pages say so honestly.
 5. **Test the mailboxes,** including the sender name that recipients see.
 6. **Read the preview and approve it.**
 

@@ -25,7 +25,7 @@ export default async function States({ searchParams }: { searchParams: Promise<P
               <li key={s.id} id={s.code} {...facets([s.jurisdiction, s.code], { type: s.policyType })} className="grid gap-x-10 gap-y-3 py-7 lg:grid-cols-[14rem_1fr_17rem]">
                 <div><h2 className="text-[1.450rem]">{s.jurisdiction} <DemoTag show={s.isDemo} /></h2><Status tone={STATE_POLICY[s.policyType].tone}>{STATE_POLICY[s.policyType].label}</Status></div>
                 <div><p className="max-w-[62ch]">{s.summary}</p><p className="mt-3">{s.citation && <>{s.citation}. </>}{s.sourceUrl && <External href={s.sourceUrl}>Read the source</External>}</p></div>
-                <div className="space-y-2 text-[.9688rem]"><dl className="space-y-2">{([["Who is covered", s.gradesCovered], ["Parent’s note", s.parentalNote], ["Alternative offered", s.alternativeRequired]] as const).map(([k, v]) => v && <div key={k}><dt className="font-semibold">{k}</dt><dd className="text-muted">{v}</dd></div>)}</dl><Checked date={s.verifiedAt} due={s.reviewDueAt} /></div>
+                <div className="space-y-2 text-[.9688rem]"><dl className="space-y-2">{([["Who is covered", s.gradesCovered], ["Parent’s note", s.parentalNote], ["Alternative offered", s.alternativeRequired]] as const).map(([k, v]) => v && <div key={k}><dt className="font-semibold">{k}</dt><dd className="text-muted">{v}</dd></div>)}</dl><Checked date={s.verifiedAt} ai={s.aiCheckedOn} due={s.reviewDueAt} /></div>
               </li>
             ))}
           </ul>

@@ -46,7 +46,7 @@ export default async function ReachOut({ searchParams }: { searchParams: Promise
                         {c.hours && <>Hours: {c.hours}<br /></>}
                         {c.jurisdiction && <>Covers: {c.jurisdiction}<br /></>}
                       </p>
-                      <p className="mt-1"><Checked date={c.verifiedAt} />{c.sourceUrl && <span className="hint"> · <External href={c.sourceUrl}>Source</External></span>}</p>
+                      <p className="mt-1"><Checked date={c.verifiedAt} ai={c.aiCheckedOn} />{c.sourceUrl && <span className="hint"> · <External href={c.sourceUrl}>Source</External></span>}</p>
                     </div>
                     <div className="flex flex-wrap content-start gap-2.5 lg:max-w-[22rem] lg:justify-end">
                       {c.phone && <a className="btn btn-sm" href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}>Call<span className="sr-only"> {c.organization}</span></a>}

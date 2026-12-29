@@ -593,6 +593,8 @@ model Contact {
   jurisdiction String?
   sourceUrl    String?
   verifiedAt   DateTime?         @db.Date
+  /// Set by the importer when software compared the record with its source. Any edit clears it.
+  aiCheckedOn  DateTime?         @db.Date
   status       PublicationStatus @default(DRAFT)
   isDemo       Boolean           @default(false)
   publishedAt  DateTime?
@@ -638,6 +640,8 @@ model Petition {
   campaignStatus     CampaignStatus    @default(ACTIVE)
   featured           Boolean           @default(false)
   verifiedAt         DateTime?         @db.Date
+  /// Set by the importer when software compared the record with its source. Any edit clears it.
+  aiCheckedOn        DateTime?         @db.Date
   status             PublicationStatus @default(DRAFT)
   isDemo             Boolean           @default(false)
   publishedAt        DateTime?
@@ -686,6 +690,8 @@ model Resource {
   isDownload  Boolean           @default(false)
   position    Int               @default(0)
   verifiedAt  DateTime?         @db.Date
+  /// Set by the importer when software compared the record with its source. Any edit clears it.
+  aiCheckedOn DateTime?         @db.Date
   status      PublicationStatus @default(DRAFT)
   isDemo      Boolean           @default(false)
   publishedAt DateTime?
@@ -707,6 +713,8 @@ model StatePolicy {
   alternativeRequired String?
   sourceUrl           String?
   verifiedAt          DateTime?         @db.Date
+  /// Set by the importer when software compared the record with its source. Any edit clears it.
+  aiCheckedOn         DateTime?         @db.Date
   reviewDueAt         DateTime?         @db.Date
   status              PublicationStatus @default(DRAFT)
   isDemo              Boolean           @default(false)

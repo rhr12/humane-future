@@ -17,7 +17,7 @@ export default async function Action() {
     const rows = resources.filter((r) => r.section === s);
     return rows.length ? (
       <ul className="rule-list">
-        {rows.map((r) => <li key={r.id} className="py-4"><External href={r.url} className="link font-semibold">{r.isDownload ? `Download: ${r.title}` : r.title}</External> <DemoTag show={r.isDemo} /><p className="mt-1 max-w-[64ch] text-muted">{r.description}</p>{!r.url.startsWith("/") && <p className="hint">{r.provider} · <Checked date={r.verifiedAt} /></p>}</li>)}
+        {rows.map((r) => <li key={r.id} className="py-4"><External href={r.url} className="link font-semibold">{r.isDownload ? `Download: ${r.title}` : r.title}</External> <DemoTag show={r.isDemo} /><p className="mt-1 max-w-[64ch] text-muted">{r.description}</p>{!r.url.startsWith("/") && <p className="hint">{r.provider} · <Checked date={r.verifiedAt} ai={r.aiCheckedOn} /></p>}</li>)}
       </ul>
     ) : <p className="text-muted">{empty}</p>;
   };
