@@ -399,12 +399,23 @@ site_purge() {
 # Every id except the first, which is the newest.
 node_json_ids() { grep -oE '"Id": *"[^"]+"' | sed 's/.*"\([^"]*\)"$/\1/' | tail -n +2; }
 
+site_view() {
+  local url i; url="http://127.0.0.1:$(setting PREVIEW_PORT)"
+  dc --profile site up -d --no-deps site-view
+  for i in $(seq 40); do
+    if [ "$(status_of "$url/")" = 200 ]; then say ""; say "Open this in a browser on this computer:"; say "$url"; say "To stop it: ./hf site hide"; return; fi
+    sleep 1
+  done
+  dc --profile site logs --tail 20 site-view
+  die "the viewer did not start. The messages above say why."
+}
+
 site_command() {
   case "${1:-}" in
     setup) site_setup ;;
     build) site_build ;;
     check) site_check || die "the build is not safe to publish." ;;
-    view) [ -e site/build/index.html ] || die "run ./hf site build first."; site_image humane-future-pages uploader; dc --profile site up -d --no-deps site-view; say "http://127.0.0.1:$(setting PREVIEW_PORT)   To stop: ./hf site hide" ;;
+    view) [ -e site/build/index.html ] || die "run ./hf site build first."; site_image humane-future-pages uploader; site_view ;;
     hide) dc --profile site rm -sf site-view ;;
     preview) site_preview ;;
     release) site_release ;;

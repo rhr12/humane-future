@@ -92,6 +92,9 @@ jobs:
           db() { docker compose --env-file production.env exec -T db psql -v ON_ERROR_STOP=1 -U humane humane "$@"; }
           db -c "insert into content.\"Brand\"(id,slug,name,overview,classification,status,\"updatedAt\") values('cmcccccccccccccccccccccccc','held-back','Held Back','This draft sentence must never reach the public website.','UNVERIFIED','IN_REVIEW',now())"
           ./hf site build
+          ./hf site view
+          curl -fsS "$(grep '^PREVIEW_PORT=' production.env | cut -d= -f2 | sed 's#^#http://127.0.0.1:#')/about/privacy" | grep -q "Privacy policy"
+          ./hf site hide
           ! grep -rqi "held back\|draft sentence" site/build
           echo '<p>This draft sentence must <b>never</b> reach the public website</p>' | sudo tee -a site/build/about.html >/dev/null
           if ./hf site check; then echo "The planted leak was missed"; exit 1; fi
